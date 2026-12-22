@@ -56,7 +56,7 @@ class JarvisVoiceService : Service() {
         intent?.removeExtra("key")
         if (key.isBlank() || SkydiveForeground.active != null) { stopSelf(); return START_NOT_STICKY }
         try {
-            val manager = getSystemService(NotificationManager::class.java)
+            val manager = checkNotNull(getSystemService(NotificationManager::class.java))
             manager.createNotificationChannel(NotificationChannel("jarvis-live","JARVIS Live",NotificationManager.IMPORTANCE_LOW))
             val stop = PendingIntent.getService(this,71,Intent(this,javaClass).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
             val show = PendingIntent.getActivity(this,72,Intent(this,JarvisActivity::class.java),PendingIntent.FLAG_IMMUTABLE)

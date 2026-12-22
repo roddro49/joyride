@@ -25,8 +25,8 @@ internal class JarvisPhoneTools(private val context: Context) {
     private fun label(node: AccessibilityNodeInfo) =
         listOfNotNull(node.text?.toString(), node.contentDescription?.toString(), node.viewIdResourceName)
             .joinToString(" | ").take(150)
-    private fun unlocked() = context.getSystemService(PowerManager::class.java).isInteractive &&
-        !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+    private fun unlocked() = context.getSystemService(PowerManager::class.java)?.isInteractive == true &&
+        context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
 
     fun execute(name: String, args: JSONObject): JSONObject {
         val ax = SkydiveWindows.instance ?: return error("Accessibility is disconnected")
