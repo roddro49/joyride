@@ -40,7 +40,7 @@ class JarvisActivity : Activity() {
                 enabledInSettings() -> "Accessibility: enabled, not connected"
                 else -> "Accessibility: disabled"
             }
-            status.text = JarvisVoiceService.status + "\n" + access
+            status.text = JarvisVoiceService.status + "\n" + (service?.controlsStatus ?: access)
             transcript.text = JarvisVoiceService.transcript
             start.isEnabled = service == null && waitingUntil == 0L
             send.isEnabled = service?.ready == true

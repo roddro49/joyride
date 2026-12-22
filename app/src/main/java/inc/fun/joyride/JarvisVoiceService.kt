@@ -7,6 +7,7 @@ import android.media.*
 import android.os.*
 import android.util.Base64
 import inc.`fun`.joyride.skydive.SkydiveForeground
+import inc.`fun`.joyride.skydive.SkydiveWindows
 import okhttp3.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,6 +34,43 @@ class JarvisVoiceService : Service() {
     private var recordThread: Thread? = null
     private var playThread: Thread? = null
     private var tools: JarvisPhoneTools? = null
+    private val recovery = ControlRecovery()
+    private var boundControls: SkydiveWindows? = null
+    private var notification: Notification? = null
+    internal val controlsStatus get() = when (recovery.state) {
+        ControlRecovery.State.DISABLED -> "Phone controls not requested"
+        ControlRecovery.State.CONNECTED -> "Accessibility connected"
+        ControlRecovery.State.RECONNECTING -> "Accessibility reconnecting — voice stays active"
+        ControlRecovery.State.REVOKED -> "Accessibility permission removed — start a new session after enabling"
+    }
+    private val controlCheck = object : Runnable {
+        override fun run() {
+            if (!running) return
+            refreshControls()
+            if (running) main.postDelayed(this, 1_000L)
+        }
+    }
+
+    // The Android system owns service binding. Reattach automatically when it
+    // delivers a new connection, never change the user's permission setting.
+    internal fun refreshControls() {
+        if (!running || recovery.state == ControlRecovery.State.DISABLED) return
+        val enabled = MainActivity.isServiceEnabled(contentResolver,
+            ComponentName(this, SkydiveWindows::class.java))
+        val next = SkydiveWindows.instance
+        val before = recovery.state
+        val state = recovery.update(enabled, next != null)
+        val newBinding = if (state == ControlRecovery.State.CONNECTED) next else null
+        if (boundControls !== newBinding || before != state) {
+            tools?.invalidate()
+            boundControls = newBinding
+            notification?.let { original ->
+                val updated = Notification.Builder.recoverBuilder(this, original)
+                    .setContentText(controlsStatus + " · Stop to end session").build()
+                getSystemService(NotificationManager::class.java)?.notify(71, updated)
+            }
+        }
+    }
     private var receiverRegistered = false
     @Volatile private var running = false
     @Volatile private var responding = false
@@ -64,12 +102,15 @@ class JarvisVoiceService : Service() {
                 .setContentTitle("JARVIS Live — microphone active").setContentText("Tap Stop to end voice and phone access")
                 .setContentIntent(show).addAction(Notification.Action.Builder(null,"Stop",stop).build())
                 .setOngoing(true).build()
+            notification = note
             startForeground(71,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             running = true
             active = this
             status = "Connecting to OpenAI Realtime…"
             transcript = ""
             tools = if (controls) JarvisPhoneTools(this) else null
+            recovery.start(controls)
+            if (controls) { refreshControls(); main.postDelayed(controlCheck, 1_000L) }
             registerReceiver(lock,IntentFilter(Intent.ACTION_SCREEN_OFF),RECEIVER_NOT_EXPORTED)
             receiverRegistered = true
             main.postDelayed(timeout,45_000)
@@ -139,7 +180,10 @@ class JarvisVoiceService : Service() {
                     val id = item.optString("call_id")
                     if (id.isBlank() || !handled.add(id)) continue
                     used = true
+                    refreshControls()
                     val result = if (++callsInTurn > 20) JSONObject().put("ok",false).put("error","Tool step limit reached")
+                        else if (recovery.state != ControlRecovery.State.CONNECTED)
+                            JSONObject().put("ok",false).put("error",controlsStatus)
                         else runCatching { tools?.execute(item.optString("name"),JSONObject(item.optString("arguments","{}"))) }
                             .getOrNull() ?: JSONObject().put("ok",false).put("error","Phone control unavailable")
                     if (!send(event("conversation.item.create").put("item",JSONObject().put("type","function_call_output")
@@ -229,7 +273,8 @@ class JarvisVoiceService : Service() {
         runCatching { recorder?.release() }; recorder = null
         runCatching { player?.release() }; player = null
         socket?.close(1000,"Session stopped"); socket = null
-        audio.clear(); tools = null
+        audio.clear(); tools?.invalidate(); tools = null
+        boundControls = null; notification = null; recovery.start(false)
         if (receiverRegistered) { receiverRegistered = false; runCatching { unregisterReceiver(lock) } }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

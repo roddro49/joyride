@@ -11,6 +11,7 @@ import android.view.WindowManager
 import android.view.accessibility.*
 import android.view.inputmethod.EditorInfo
 import inc.`fun`.joyride.MainActivity
+import inc.`fun`.joyride.JarvisVoiceService
 import inc.`fun`.joyride.StartWidget
 
 class SkydiveWindows : AccessibilityService() {
@@ -20,6 +21,7 @@ class SkydiveWindows : AccessibilityService() {
     }
     override fun onServiceConnected() {
         instance = this
+        JarvisVoiceService.active?.refreshControls()
         // Restore Joy if Android killed the previous process before the session could end.
         StartWidget.refresh(this)
         MainActivity.update()
@@ -30,6 +32,7 @@ class SkydiveWindows : AccessibilityService() {
         // An old service must not clear a newer instance during a rebind.
         if (instance !== this) return
         instance = null
+        JarvisVoiceService.active?.refreshControls()
         SkydiveForeground.active?.end("Joyride Controls disconnected. Start a new session to reconnect.")
         MainActivity.update()
     }

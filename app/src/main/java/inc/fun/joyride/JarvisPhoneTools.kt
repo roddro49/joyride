@@ -19,6 +19,12 @@ internal class JarvisPhoneTools(private val context: Context) {
     private var snapshot = 0L
     private var window = -1
     private var app = ""
+    internal fun invalidate() {
+        nodes.clear()
+        snapshot++
+        window = -1
+        app = ""
+    }
     private fun error(message: String) = JSONObject().put("ok", false).put("error", message)
     private fun success() = JSONObject().put("ok", true)
     private fun safe(node: AccessibilityNodeInfo) = !node.isPassword && !SkydiveEditor.sensitive(node.inputType)
