@@ -415,6 +415,10 @@ class MainActivity : ComponentActivity() {
             popup = options
             return options.show()
         }
+        options.menu.add("JARVIS Live (API)").setOnMenuItemClickListener {
+            startActivity(Intent(this, JarvisActivity::class.java))
+            true
+        }
         options.menu.add(R.string.add_widget).setOnMenuItemClickListener {
             addWidget()
             true
@@ -452,6 +456,11 @@ class MainActivity : ComponentActivity() {
         if (page != Page.HOME || accessDenied || signing || live || pendingStart) return
         offerWidget = false
         message = ""
+        if (JarvisVoiceService.active != null) {
+            message = "Stop JARVIS Live before starting Joyride."
+            refresh()
+            return
+        }
         if (!login.signedIn) return show(Page.SIGN_IN)
         pendingStart = true
         controlsWait.begin(SystemClock.uptimeMillis())
