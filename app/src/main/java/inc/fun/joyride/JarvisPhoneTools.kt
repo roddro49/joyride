@@ -38,6 +38,9 @@ internal class JarvisPhoneTools(private val context: Context) {
         val ax = SkydiveWindows.instance ?: return error("Accessibility is disconnected")
         if (!unlocked()) return error("Phone is locked")
         return when (name) {
+            "integration_status" -> success()
+                .put("shizuku", JarvisIntegrations.shizukuStatus())
+                .put("termux_installed", JarvisIntegrations.installed(context, "com.termux"))
             "list_apps" -> {
                 val apps = context.packageManager.queryIntentActivities(
                     Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
@@ -135,6 +138,7 @@ internal class JarvisPhoneTools(private val context: Context) {
                     .put("parameters",JSONObject().put("type","object").put("properties",JSONObject(props))
                         .put("required",JSONArray(required)).put("additionalProperties",false)))
             }
+            tool("integration_status","Check Shizuku connection and whether Termux is installed; diagnostics only")
             tool("list_apps","List available app names and package identifiers")
             tool("open_app","Open an app explicitly requested by the owner","""{"package":{"type":"string"}}""","""["package"]""")
             tool("read_screen","Read accessible labels and node IDs in the focused window")

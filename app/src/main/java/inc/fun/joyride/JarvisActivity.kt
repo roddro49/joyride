@@ -22,10 +22,12 @@ class JarvisActivity : Activity() {
     private lateinit var command: EditText
     private lateinit var status: TextView
     private lateinit var transcript: TextView
+    private lateinit var integrationStatus: TextView
     private lateinit var controls: CheckBox
     private lateinit var start: Button
     private lateinit var send: Button
     private val main = Handler(Looper.getMainLooper())
+    private var lastIntegrationRefresh = 0L
     private val prefs by lazy { getSharedPreferences("jarvis_settings", MODE_PRIVATE) }
     private var waitingUntil = 0L
     private val rebind = Runnable { continueStart() }
@@ -42,6 +44,13 @@ class JarvisActivity : Activity() {
             }
             status.text = JarvisVoiceService.status + "\n" + (service?.controlsStatus ?: access)
             transcript.text = JarvisVoiceService.transcript
+            val now = SystemClock.uptimeMillis()
+            if (now - lastIntegrationRefresh >= 2_000L || lastIntegrationRefresh == 0L) {
+                lastIntegrationRefresh = now
+                integrationStatus.text = JarvisIntegrations.shizukuStatus() + "\n" +
+                    if (JarvisIntegrations.installed(this@JarvisActivity, "com.termux"))
+                        "Termux: installed" else "Termux: not installed"
+            }
             start.isEnabled = service == null && waitingUntil == 0L
             send.isEnabled = service?.ready == true
             controls.isEnabled = service == null && waitingUntil == 0L
@@ -79,6 +88,12 @@ class JarvisActivity : Activity() {
             column.addView(this)
         }
         button("Accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        integrationStatus = label("Checking optional integrations…")
+        button("Open Shizuku") { openIntegration("moe.shizuku.privileged.api") }
+        button("Authorize Shizuku diagnostics") {
+            Toast.makeText(this, JarvisIntegrations.requestShizukuPermission(), Toast.LENGTH_LONG).show()
+        }
+        button("Open Termux") { openIntegration("com.termux") }
         start = button("Start live conversation") { begin() }
         button("Stop live conversation") { cancelWait(); JarvisVoiceService.active?.stopSession("Stopped") }
         status = label("Ready")
@@ -88,6 +103,12 @@ class JarvisActivity : Activity() {
             if (JarvisVoiceService.active?.sendText(value) == true) command.text.clear()
         }
         transcript = label("")
+    }
+
+    private fun openIntegration(pkg: String) {
+        val launch = packageManager.getLaunchIntentForPackage(pkg)
+        if (launch != null) startActivity(launch)
+        else Toast.makeText(this, "App not installed", Toast.LENGTH_SHORT).show()
     }
 
     private fun begin() {
@@ -113,10 +134,11 @@ class JarvisActivity : Activity() {
                 main.postDelayed(rebind, 500L)
                 return
             }
-            cancelWait()
-            val reason = if (enabledInSettings()) "Android did not reconnect Joyride Controls. Check Accessibility settings." else "Enable Joyride Controls first."
-            Toast.makeText(this, reason, Toast.LENGTH_LONG).show()
-            return
+            // Voice may start while an already-authorized service reconnects.
+            // A disabled permission remains disabled; never turn it back on ourselves.
+            if (!enabledInSettings()) {
+                Toast.makeText(this, "Phone controls are disabled. Voice will start without them.", Toast.LENGTH_LONG).show()
+            }
         }
         cancelWait()
         val missing = listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
@@ -126,7 +148,8 @@ class JarvisActivity : Activity() {
             return
         }
         val intent = Intent(this, JarvisVoiceService::class.java)
-            .putExtra("key", key.text.toString().trim()).putExtra("controls", controls.isChecked)
+            .putExtra("key", key.text.toString().trim())
+            .putExtra("controls", controls.isChecked && enabledInSettings())
         key.text.clear()
         startForegroundService(intent)
     }
