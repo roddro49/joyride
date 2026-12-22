@@ -221,7 +221,8 @@ class MainActivity : ComponentActivity() {
                     main.removeCallbacks(reconnectTimeout)
                     when (controlsWait.advance(SystemClock.uptimeMillis(), connected, controlsEnabled)) {
                         ControlsWait.Result.ENABLE -> return show(Page.ACCESS)
-                        ControlsWait.Result.WAIT -> main.postAtTime(reconnectTimeout, controlsWait.deadline)
+                        ControlsWait.Result.WAIT -> main.postAtTime(reconnectTimeout,
+                            minOf(controlsWait.deadline, SystemClock.uptimeMillis() + 500L))
                         ControlsWait.Result.READY -> requestVoicePermissions()
                         ControlsWait.Result.TIMEOUT -> {
                             pendingStart = false

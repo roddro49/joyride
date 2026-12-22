@@ -24,13 +24,22 @@ class SkydiveWindows : AccessibilityService() {
         StartWidget.refresh(this)
         MainActivity.update()
     }
-    override fun onUnbind(intent: Intent): Boolean {
-        dismissEndAlert()
+    private fun disconnected() {
+        runCatching { dismissEndAlert() }
         binding = null
+        // An old service must not clear a newer instance during a rebind.
+        if (instance !== this) return
         instance = null
-        SkydiveForeground.active?.end()
+        SkydiveForeground.active?.end("Joyride Controls disconnected. Start a new session to reconnect.")
         MainActivity.update()
+    }
+    override fun onUnbind(intent: Intent): Boolean {
+        disconnected()
         return super.onUnbind(intent)
+    }
+    override fun onDestroy() {
+        disconnected()
+        super.onDestroy()
     }
     override fun onInterrupt() { SkydiveForeground.active?.end() }
     override fun onAccessibilityEvent(event: AccessibilityEvent) {

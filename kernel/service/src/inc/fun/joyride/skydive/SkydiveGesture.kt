@@ -12,7 +12,8 @@ import org.json.JSONObject
 
 /** A continued stroke keeps one Android pointer down across separate commands. Main thread only. */
 internal class SkydiveGesture(private val ax: SkydiveWindows, private val screen: Rect,
-    private val overlay: SkydiveOverlays, private val holdLimitMs: Long) {
+    private val overlay: SkydiveOverlays, private val holdLimitMs: Long,
+    private val onStalled: () -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private var held: Touch? = null
     private var lastId = 0L
@@ -111,15 +112,29 @@ internal class SkydiveGesture(private val ax: SkydiveWindows, private val screen
 
     private fun dispatch(stroke: StrokeDescription, done: (Boolean) -> Unit) {
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
-        val callback = object : AccessibilityService.GestureResultCallback() {
-            override fun onCompleted(description: GestureDescription) = done(true)
-            override fun onCancelled(description: GestureDescription) = done(false)
+        val result = SingleCompletion(done)
+        // A missing Android callback must not leave the protocol or a held touch waiting forever.
+        // Never replay a gesture whose outcome is unknown: a tap might already have happened.
+        val timeout = Runnable {
+            if (result.finish(false)) {
+                Log.w("Joyride", "Touch callback timed out; ending session without replay")
+                onStalled()
+            }
         }
+        fun finish(ok: Boolean) {
+            main.removeCallbacks(timeout)
+            result.finish(ok)
+        }
+        val callback = object : AccessibilityService.GestureResultCallback() {
+            override fun onCompleted(description: GestureDescription) { finish(true) }
+            override fun onCancelled(description: GestureDescription) { finish(false) }
+        }
+        main.postDelayed(timeout, 2_500L + stroke.duration)
         val accepted = try { ax.dispatchGesture(gesture, callback, main) }
         catch (e: RuntimeException) {
             Log.w("Joyride", "Touch dispatch failed", e)
             false
         }
-        if (!accepted) done(false)
+        if (!accepted) finish(false)
     }
 }

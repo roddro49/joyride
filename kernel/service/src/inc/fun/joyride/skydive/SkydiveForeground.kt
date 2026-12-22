@@ -29,6 +29,23 @@ class SkydiveForeground : android.app.Service() {
     private val transport get() = timing.getJSONObject("transport")
     val handshake get() = transport.getInt("skydiveHandshakeMs")
     private val deadline = Runnable { end("Connection timed out") }
+    // MIUI and other Android builds can delay accessibility window events.
+    // Recheck only when blocked, and stop on a lost binding rather than bypassing it.
+    private val controlHealth = object : Runnable {
+        override fun run() {
+            if (active !== this@SkydiveForeground) return
+            if (SkydiveWindows.instance !== ax) {
+                end("Joyride Controls disconnected. Start a new session to reconnect.")
+                return
+            }
+            if (target == null && ::screen.isInitialized) {
+                runCatching { observe() }.onFailure {
+                    Log.w("Joyride", "Controls health check failed", it)
+                }
+            }
+            if (active === this@SkydiveForeground) main.postDelayed(this, 1_000L)
+        }
+    }
     private val start = SystemClock.elapsedRealtime()
     private lateinit var ax: SkydiveWindows
     private lateinit var screen: Rect
@@ -78,12 +95,15 @@ class SkydiveForeground : android.app.Service() {
         try {
             screen = ax.getSystemService(WindowManager::class.java)!!.maximumWindowMetrics.bounds
             controls = SkydiveOverlays(ax, timing.getJSONObject("overlay").getLong("announcementMs"))
-            gesture = SkydiveGesture(ax, screen, controls!!, timing.getJSONObject("input").getLong("skydiveHoldMs"))
+            gesture = SkydiveGesture(ax, screen, controls!!, timing.getJSONObject("input").getLong("skydiveHoldMs")) {
+                end("Joyride Controls stopped responding. Start a new session to reconnect.")
+            }
             MainActivity.update(getString(R.string.connecting))
             StartWidget.refresh(this)
             check(ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
             peer = SkydivePeer(this, task, projection, captureSize()).also { it.start() }
             main.postDelayed(deadline, handshake.toLong())
+            main.postDelayed(controlHealth, 1_000L)
             main.postDelayed({ end(getString(R.string.pill_timeout), timedOut = true) },
                 transport.getLong("skydiveCallMs"))
         } catch (_: Exception) { end("Could not start screen sharing. Check app control and try again.") }
