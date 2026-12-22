@@ -3,10 +3,12 @@ package inc.`fun`.joyride
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
 import android.view.WindowManager
@@ -24,15 +26,25 @@ class JarvisActivity : Activity() {
     private lateinit var start: Button
     private lateinit var send: Button
     private val main = Handler(Looper.getMainLooper())
+    private val prefs by lazy { getSharedPreferences("jarvis_settings", MODE_PRIVATE) }
+    private var waitingUntil = 0L
+    private val rebind = Runnable { continueStart() }
+    private fun enabledInSettings() = MainActivity.isServiceEnabled(contentResolver,
+        ComponentName(this, SkydiveWindows::class.java))
     private val render = object : Runnable {
         override fun run() {
             val service = JarvisVoiceService.active
-            status.text = JarvisVoiceService.status + "\n" +
-                if (SkydiveWindows.instance != null) "Accessibility: connected" else "Accessibility: disconnected"
+            val access = when {
+                SkydiveWindows.instance != null -> "Accessibility: connected"
+                waitingUntil != 0L -> "Accessibility: waiting for Android to reconnect"
+                enabledInSettings() -> "Accessibility: enabled, not connected"
+                else -> "Accessibility: disabled"
+            }
+            status.text = JarvisVoiceService.status + "\n" + access
             transcript.text = JarvisVoiceService.transcript
-            start.isEnabled = service == null
+            start.isEnabled = service == null && waitingUntil == 0L
             send.isEnabled = service?.ready == true
-            controls.isEnabled = service == null
+            controls.isEnabled = service == null && waitingUntil == 0L
             main.postDelayed(this, 400)
         }
     }
@@ -59,13 +71,16 @@ class JarvisActivity : Activity() {
             column.addView(this)
         }
         controls = CheckBox(this).apply {
-            text = "Allow phone controls for this session"
-            isChecked = false
+            text = "Enable phone controls when I press Start (remember choice)"
+            isChecked = prefs.getBoolean("phone_controls", false)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("phone_controls", checked).apply()
+            }
             column.addView(this)
         }
         button("Accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         start = button("Start live conversation") { begin() }
-        button("Stop live conversation") { JarvisVoiceService.active?.stopSession("Stopped") }
+        button("Stop live conversation") { cancelWait(); JarvisVoiceService.active?.stopSession("Stopped") }
         status = label("Ready")
         command = EditText(this).apply { hint = "Type a message"; column.addView(this) }
         send = button("Send text") {
@@ -81,10 +96,29 @@ class JarvisActivity : Activity() {
             return
         }
         if (key.text.isBlank()) { key.error = "Enter your API key"; return }
+        waitingUntil = SystemClock.uptimeMillis() + 12_000L
+        continueStart()
+    }
+
+    private fun cancelWait() {
+        waitingUntil = 0L
+        main.removeCallbacks(rebind)
+    }
+
+    private fun continueStart() {
+        if (waitingUntil == 0L) return
         if (controls.isChecked && SkydiveWindows.instance == null) {
-            Toast.makeText(this, "Enable Joyride Controls first", Toast.LENGTH_LONG).show()
+            if (enabledInSettings() && SystemClock.uptimeMillis() < waitingUntil) {
+                main.removeCallbacks(rebind)
+                main.postDelayed(rebind, 500L)
+                return
+            }
+            cancelWait()
+            val reason = if (enabledInSettings()) "Android did not reconnect Joyride Controls. Check Accessibility settings." else "Enable Joyride Controls first."
+            Toast.makeText(this, reason, Toast.LENGTH_LONG).show()
             return
         }
+        cancelWait()
         val missing = listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
             .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) {
@@ -102,5 +136,5 @@ class JarvisActivity : Activity() {
         if (code == 51 && grants.isNotEmpty() && grants.all { it == PackageManager.PERMISSION_GRANTED }) begin()
     }
     override fun onResume() { super.onResume(); main.removeCallbacks(render); main.post(render) }
-    override fun onPause() { main.removeCallbacks(render); super.onPause() }
+    override fun onPause() { cancelWait(); main.removeCallbacks(render); super.onPause() }
 }
