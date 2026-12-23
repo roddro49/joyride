@@ -202,6 +202,15 @@ class JarvisVoiceService : Service() {
                 else retryConnection(reason)
             }
         }
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(1000, null)
+            main.post {
+                if (!current(webSocket)) return@post
+                if (code == 1001 || code == 1011 || code == 1012 || code == 1013)
+                    retryConnection("Realtime connection closing")
+                else stopSession("Realtime session ended (code "+code+")")
+            }
+        }
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             main.post {
                 if (!current(webSocket)) return@post
@@ -225,7 +234,7 @@ class JarvisVoiceService : Service() {
                 }
                 catch (_: Exception) { stopSession("Microphone or speaker unavailable") }
             }
-            "response.created" -> {
+            "input_audio_buffer.committed", "response.created" -> {
                 responding = true; armResponseDeadline(); status = "Responding…"
             }
             "response.output_audio_transcript.done" -> {
