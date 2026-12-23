@@ -530,13 +530,12 @@ class MainActivity : ComponentActivity() {
 
     private fun startSavedChatTask(task: String) {
         if (page != Page.HOME || accessDenied || signing || live || pendingStart || !login.signedIn) return
-        pendingTask = task
-        startVoice()
-        if (!pendingStart) pendingTask = ""
+        startVoice(task)
     }
 
-    private fun startVoice() {
+    private fun startVoice(task: String = "") {
         if (page != Page.HOME || accessDenied || signing || live || pendingStart) return
+        pendingTask = ""
         offerWidget = false
         message = ""
         if (JarvisVoiceService.active != null) {
@@ -545,6 +544,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (!login.signedIn) return show(Page.SIGN_IN)
+        pendingTask = task
         pendingStart = true
         controlsWait.begin(SystemClock.uptimeMillis())
         refresh()
