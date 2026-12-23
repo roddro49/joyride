@@ -49,7 +49,7 @@ internal object DeepSeekChromeBridge {
                     if(words.length<26000) words.append(it.take(7000)).append('\n')
                 }
                 if(n.isEditable && n.isEnabled) {
-                    val h=(n.hintText?.toString().orEmpty()+" "+n.contentDescription.orEmpty()).lowercase()
+                    val h=(n.hintText?.toString().orEmpty()+" "+n.contentDescription?.toString().orEmpty()).lowercase()
                     val rect=Rect().also{n.getBoundsInScreen(it)}
                     val screenHeight=ax.resources.displayMetrics.heightPixels
                     if((h.contains("message")||h.contains("deepseek") ||
