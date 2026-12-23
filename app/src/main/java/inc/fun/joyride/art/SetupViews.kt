@@ -95,7 +95,7 @@ private fun Context.supportsArt() =
     getSystemService(ActivityManager::class.java)!!.deviceConfigurationInfo.reqGlEsVersion >= 0x30000
 
 private fun Context.still() = ImageView(this).apply {
-    setImageResource(R.drawable.cursor)
+    setImageResource(R.drawable.jarvis_emblem)
     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
 }
 
@@ -326,7 +326,7 @@ internal class SetupView(
             later.setText(R.string.open_accessibility)
             later.setOnClickListener { primary() }
         } else {
-            if (artwork !is VideoView) addGuideVideo()
+            if (artwork is VideoView) { center.removeAllViews(); center.addView(context.illustration(SkyView.Scene.ACCESS), MATCH_PARENT, MATCH_PARENT) }
             show(context.getString(R.string.access_help_title), context.getText(R.string.access_help),
                 context.getString(R.string.open_app_info))
             action.setOnClickListener { appInfo() }
@@ -499,7 +499,7 @@ internal class HomeView(context: Context, start: () -> Unit, options: (View) -> 
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPagePadding()
-            addView(context.label("Join our Discord", color = ink, weight = 600).apply {
+            addView(context.label("JARVIS Workflows & Memory", color = ink, weight = 600).apply {
                 setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.external, 0)
                 compoundDrawablePadding = context.dp(4)
                 minimumHeight = context.dp(48)

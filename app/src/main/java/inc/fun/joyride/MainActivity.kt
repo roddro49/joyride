@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
             Page.ACCESS -> SetupView(this, true, ::goBack, ::enableAccess, ::skip)
             Page.HOME -> HomeView(this, {
                 if (live) SkydiveForeground.active?.end() else startVoice()
-            }, ::options) { browse(Uri.parse("https://discord.gg/qYBbGmwBhr")) }
+            }, ::options) { startActivity(Intent(this, JarvisWorkflowActivity::class.java)) }
         }
         pages.addView(screen, MATCH_PARENT, MATCH_PARENT)
         if (intro != null) {
@@ -460,6 +460,10 @@ class MainActivity : ComponentActivity() {
         }
         options.menu.add("JARVIS: নতুন টেক্সট টাস্ক").setOnMenuItemClickListener {
             editChatTask()
+            true
+        }
+        options.menu.add("JARVIS: Multi-step Automation + Memory").setOnMenuItemClickListener {
+            startActivity(Intent(this, JarvisWorkflowActivity::class.java))
             true
         }
         options.menu.add("JARVIS: ১–৬ ঘণ্টার স্থানীয় এজেন্ট").setOnMenuItemClickListener {

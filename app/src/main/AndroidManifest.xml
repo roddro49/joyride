@@ -18,7 +18,7 @@
         <intent><action android:name="android.intent.action.ALL_APPS"/></intent>
     </queries>
     <application android:label="@string/app_name" android:theme="@style/App"
-        android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
+        android:icon="@drawable/jarvis_emblem" android:roundIcon="@drawable/jarvis_emblem"
         android:allowBackup="false" android:dataExtractionRules="@xml/backup" android:usesCleartextTraffic="false">
         <provider android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
@@ -26,6 +26,14 @@
             android:enabled="true"
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
+
+        <activity android:name=".JarvisWorkflowActivity" android:exported="false"
+            android:label="JARVIS Workflows"/>
+        <service android:name=".JarvisWorkflowService" android:exported="false"
+            android:stopWithTask="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-initiated long-running offline Android UI workflow with visible stop control"/>
+        </service>
         <activity android:name=".PersistentAgentActivity" android:exported="false" android:label="JARVIS Local Agent"/>
         <service android:name=".PersistentAgentService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started time-bounded local screen signal monitor with visible stop control"/>
