@@ -234,9 +234,10 @@ internal class JarvisPhoneTools(private val context: Context) {
                 if (action != EditorInfo.IME_ACTION_NEXT &&
                     info.imeOptions and EditorInfo.IME_FLAG_NAVIGATE_NEXT == 0)
                     return error("Editor has no Next action")
-                val accepted = ime.currentInputConnection?.performEditorAction(EditorInfo.IME_ACTION_NEXT) == true
+                val connection = ime.currentInputConnection ?: return error("Keyboard connection unavailable")
+                connection.performEditorAction(EditorInfo.IME_ACTION_NEXT)
                 invalidate()
-                if (accepted) success() else error("Next field unavailable")
+                success().put("note","Next field requested; read screen to verify")
             }
             "back", "home" -> {
                 if (ax.target() == null) return error("No permitted focused window")
