@@ -167,8 +167,19 @@ internal class JarvisPhoneTools(private val context: Context) {
                 val node = entry.node
                 if (!node.refresh() || !safe(node) || !node.isEnabled || !node.isVisibleToUser ||
                     node.windowId != target.id || label(node) != entry.label) return error("Node changed; read again")
+                var actionNode = node
                 val action = if (name == "tap_node") {
-                    if (!node.isClickable) return error("Node is not clickable")
+                    // Tab captions often belong to a child TextView while the
+                    // actual click listener is on its surrounding tab container.
+                    var hops = 0
+                    while (!actionNode.isClickable && hops++ < 5) {
+                        val parent = actionNode.parent ?: break
+                        if (!parent.refresh() || !safe(parent) || !parent.isEnabled ||
+                            !parent.isVisibleToUser || parent.windowId != target.id)
+                            return error("Clickable parent changed; read screen again")
+                        actionNode = parent
+                    }
+                    if (!actionNode.isClickable) return error("No clickable tab or parent")
                     AccessibilityNodeInfo.ACTION_CLICK
                 } else {
                     if (!node.isScrollable) return error("Node is not scrollable")
@@ -179,7 +190,7 @@ internal class JarvisPhoneTools(private val context: Context) {
                     }
                 }
                 nodes.clear()
-                if (node.performAction(action)) success().put("note", "Action accepted; read screen to verify.")
+                if (actionNode.performAction(action)) success().put("note", "Action accepted; read screen to verify.")
                 else error("Android rejected action; do not blindly retry")
             }
             "type_text" -> {
