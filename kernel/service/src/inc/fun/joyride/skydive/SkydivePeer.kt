@@ -5,6 +5,7 @@ import android.media.projection.MediaProjection
 import android.os.*
 import android.util.Log
 import inc.`fun`.joyride.ChatLogin
+import inc.`fun`.joyride.MainActivity
 import kotlinx.coroutines.*
 import org.webrtc.audio.JavaAudioDeviceModule
 import org.json.JSONObject
