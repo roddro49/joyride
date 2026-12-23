@@ -1,4 +1,4 @@
-package inc.\`fun\`.joyride
+package inc.`fun`.joyride
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
@@ -9,8 +9,8 @@ import android.graphics.Path
 import android.os.*
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
-import inc.\`fun\`.joyride.skydive.SkydiveEditor
-import inc.\`fun\`.joyride.skydive.SkydiveWindows
+import inc.`fun`.joyride.skydive.SkydiveEditor
+import inc.`fun`.joyride.skydive.SkydiveWindows
 import org.json.JSONArray
 import org.json.JSONObject
 
