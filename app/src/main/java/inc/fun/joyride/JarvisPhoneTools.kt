@@ -149,6 +149,8 @@ internal class JarvisPhoneTools(private val context: Context) {
                     .put("parameters",JSONObject().put("type","object").put("properties",JSONObject(props))
                         .put("required",JSONArray(required)).put("additionalProperties",false)))
             }
+            tool("run_shortcut","Execute an already saved owner-authored shortcut by its exact name; one command may run up to five steps",
+                """{"name":{"type":"string"}}""","""["name"]""")
             tool("device_status","Read battery percentage, charging state and internet connectivity")
             tool("integration_status","Check Shizuku connection and whether Termux is installed; diagnostics only")
             tool("list_apps","List available app names and package identifiers")

@@ -24,6 +24,9 @@ class JarvisActivity : Activity() {
     private lateinit var transcript: TextView
     private lateinit var integrationStatus: TextView
     private lateinit var controls: CheckBox
+    private lateinit var shortcutName: EditText
+    private lateinit var shortcutSteps: EditText
+    private lateinit var shortcutInfo: TextView
     private lateinit var start: Button
     private lateinit var send: Button
     private val main = Handler(Looper.getMainLooper())
@@ -102,6 +105,31 @@ class JarvisActivity : Activity() {
             Toast.makeText(this, JarvisIntegrations.requestShizukuPermission(), Toast.LENGTH_LONG).show()
         }
         button("Open Termux") { openIntegration("com.termux") }
+        label("Fast shortcuts — say one name to run up to five steps.")
+        shortcutName = EditText(this).apply {
+            hint = "Shortcut name, e.g. কাজ"
+            column.addView(this)
+        }
+        shortcutSteps = EditText(this).apply {
+            hint = "home; open:com.android.settings; wait:500; tap:Wi-Fi"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2
+            column.addView(this)
+        }
+        shortcutInfo = label("Commands: home, back, open:package, tap:exact label, scroll:forward/backward, wait:100–1500")
+        button("Save shortcut") {
+            val result = JarvisShortcuts(this).save(shortcutName.text.toString(), shortcutSteps.text.toString())
+            shortcutInfo.text = result + "\\n" + JarvisShortcuts(this).list().joinToString(", ")
+        }
+        button("Run shortcut now") {
+            val name = shortcutName.text.toString().trim()
+            val voice = JarvisVoiceService.active
+            if (voice == null || !voice.runShortcut(name))
+                shortcutInfo.text = "Start JARVIS Live with phone controls enabled first."
+        }
+        button("Show saved shortcuts") {
+            shortcutInfo.text = JarvisShortcuts(this).list().joinToString(", ").ifBlank { "No shortcuts saved." }
+        }
         start = button("Start live conversation") { begin() }
         button("Stop live conversation") { cancelWait(); JarvisVoiceService.active?.stopSession("Stopped") }
         status = label("Ready")
