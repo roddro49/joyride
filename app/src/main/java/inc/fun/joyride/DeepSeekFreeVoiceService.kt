@@ -141,7 +141,7 @@ class DeepSeekFreeVoiceService : Service() {
             })
         }
     }
-    fun setSpeed(value:JarvisSpeed){speed=value;status="Speed "+value.name}
+    internal fun setSpeed(value:JarvisSpeed){speed=value;status="Speed "+value.name}
     fun listen(){
         if(!running || busy || speaking || listening || recognizer==null)return
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)return
