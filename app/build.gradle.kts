@@ -11,8 +11,8 @@ android {
         applicationId = "inc.fun.joyride"
         minSdk = 33
         targetSdk = 37
-        versionCode = 38
-        versionName = "0.1.27-deepseek-free.2"
+        versionCode = 39
+        versionName = "0.1.27-deepseek-free.3"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
