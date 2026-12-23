@@ -121,8 +121,10 @@ internal object JarvisChatWeb {
         val info=ax.inputMethod?.currentInputEditorInfo
         val connection=ax.inputMethod?.currentInputConnection
         if(info?.packageName==CHROME && connection!=null)
-            return runCatching{connection.performEditorAction(EditorInfo.IME_ACTION_SEND)}
-                .getOrDefault(false)
+            return runCatching{
+                connection.performEditorAction(EditorInfo.IME_ACTION_SEND)
+                true
+            }.getOrDefault(false)
         return false
     }
     fun parse(snap:Snapshot?,nonce:String):Reply? {
