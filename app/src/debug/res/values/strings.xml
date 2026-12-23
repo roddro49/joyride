@@ -1,5 +1,5 @@
 <resources>
     <!-- Distinguish the two services when testing alongside a release install. -->
-    <string name="app_name" translatable="false">JARVIS AI Agent</string>
+    <string name="app_name" translatable="false">JARVIS AI Agent V2</string>
     <string name="controls_name" translatable="false">JARVIS AI Controls</string>
 </resources>
