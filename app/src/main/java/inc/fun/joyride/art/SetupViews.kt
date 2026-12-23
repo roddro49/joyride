@@ -359,6 +359,8 @@ internal class SetupView(
         }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
     }
 
+    fun setSecondaryLabel(label: String) { later.text = label }
+
     fun show(title: String, body: CharSequence, button: String, canSkip: Boolean = false, busy: Boolean = false) {
         heading.text = title
         detail.text = body

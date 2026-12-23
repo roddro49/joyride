@@ -38,21 +38,20 @@
         <service android:name=".PersistentAgentService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started time-bounded local screen signal monitor with visible stop control"/>
         </service>
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
+        <activity android:name=".MainActivity" android:exported="false" android:launchMode="singleTask"/>
+        <activity android:name=".JarvisActivity" android:exported="false" android:label="JARVIS Live (API)"/>
+        <activity android:name=".JarvisChatBridgeActivity" android:exported="true"
+            android:launchMode="singleTop" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <activity android:name=".JarvisActivity" android:exported="true" android:label="JARVIS Live (API)">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
-        </activity>
+        <service android:name=".JarvisChatSessionService" android:exported="false"
+            android:stopWithTask="false" android:foregroundServiceType="microphone"/>
         <service android:name=".JarvisVoiceService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="microphone"/>
         <activity-alias android:name="${applicationId}.WidgetStart"
-            android:targetActivity=".MainActivity" android:exported="false"/>
+            android:targetActivity=".JarvisChatBridgeActivity" android:exported="false"/>
         <receiver android:name=".StartWidget" android:exported="false" android:label="@string/widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
@@ -67,10 +66,8 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE"/>
             </intent-filter>
         </service>
-        <service android:name=".SignInService" android:exported="false"
-            android:foregroundServiceType="shortService"/>
-        <service android:name=".skydive.SkydiveForeground" android:exported="false"
-            android:foregroundServiceType="mediaProjection|microphone"/>
+        <!-- This edition deliberately has no Skydive sign-in or remote
+             screen-sharing service. The consumer chat is used in Chrome. -->
         <service android:name=".skydive.SkydiveWindows" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true" android:label="@string/controls_name">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
