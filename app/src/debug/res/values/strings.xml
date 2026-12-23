@@ -1,5 +1,5 @@
 <resources>
     <!-- Distinguish the two services when testing alongside a release install. -->
-    <string name="app_name" translatable="false">Joyride JARVIS Dev</string>
-    <string name="controls_name" translatable="false">Joyride Controls (JARVIS)</string>
+    <string name="app_name" translatable="false">DeepSeek Free JARVIS</string>
+    <string name="controls_name" translatable="false">DeepSeek Free Controls</string>
 </resources>

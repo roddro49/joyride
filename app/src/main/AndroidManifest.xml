@@ -13,6 +13,7 @@
         <intent><action android:name="android.support.customtabs.action.CustomTabsService"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
         <intent><action android:name="android.intent.action.ALL_APPS"/></intent>
+        <intent><action android:name="android.speech.RecognitionService"/></intent>
     </queries>
     <application android:label="@string/app_name" android:theme="@style/App"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
@@ -23,18 +24,21 @@
             android:enabled="true"
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
+        <activity android:name=".MainActivity" android:exported="false" android:launchMode="singleTask"/>
+        <activity android:name=".JarvisActivity" android:exported="false" android:label="JARVIS Live (API)"/>
+        <activity android:name=".DeepSeekFreeActivity" android:exported="true" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-        </activity>
-        <activity android:name=".JarvisActivity" android:exported="true" android:label="JARVIS Live (API)">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
             </intent-filter>
         </activity>
+        <service android:name=".DeepSeekFreeExecutorService" android:exported="false"
+            android:stopWithTask="false" android:foregroundServiceType="shortService"/>
         <service android:name=".JarvisVoiceService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="microphone"/>
         <activity-alias android:name="${applicationId}.WidgetStart"
             android:targetActivity=".MainActivity" android:exported="false"/>
