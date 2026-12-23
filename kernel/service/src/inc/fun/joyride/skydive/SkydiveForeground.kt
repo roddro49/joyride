@@ -193,6 +193,11 @@ class SkydiveForeground : android.app.Service() {
                 "press_key" -> done(when (p.getString("key").lowercase()) {
                     "back","esc","escape","browser_back","browserback","alt+left" ->
                         ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+                    "home","desktop" -> ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                    "recents","recent_apps","app_switcher","switch_app" ->
+                        ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
+                    "notifications" -> ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
+                    "quick_settings" -> ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
                     "spotlight" -> {
                         val home = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
                         val pkg = home?.activityInfo?.packageName ?: return done(false)

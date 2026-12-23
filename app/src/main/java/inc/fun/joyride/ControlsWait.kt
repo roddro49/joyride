@@ -21,6 +21,6 @@ internal class ControlsWait(var deadline: Long = 0L) {
     }
 
     private companion object {
-        const val RECONNECT_MS = 30_000L
+        const val RECONNECT_MS = 12_000L
     }
 }

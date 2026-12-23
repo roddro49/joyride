@@ -1,6 +1,11 @@
 package inc.`fun`.joyride
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.Rect
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.app.KeyguardManager
 import android.content.Intent
 import android.content.Context
@@ -22,6 +27,7 @@ internal class JarvisPhoneTools(private val context: Context) {
     private var snapshot = 0L
     private var window = -1
     private var app = ""
+    private var gesturePending = false
     internal fun invalidate() {
         nodes.clear()
         snapshot++
@@ -52,6 +58,62 @@ internal class JarvisPhoneTools(private val context: Context) {
             "integration_status" -> success()
                 .put("shizuku", JarvisIntegrations.shizukuStatus())
                 .put("termux_installed", JarvisIntegrations.installed(context, "com.termux"))
+            "recent_apps", "notifications", "quick_settings" -> {
+                invalidate()
+                val action = when (name) {
+                    "recent_apps" -> AccessibilityService.GLOBAL_ACTION_RECENTS
+                    "notifications" -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+                    else -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+                }
+                if (ax.performGlobalAction(action)) success()
+                    .put("note", "Panel requested; read screen after it appears")
+                else error("Android rejected system navigation")
+            }
+            "swipe_screen" -> {
+                if (gesturePending) return error("Gesture already pending")
+                val current = ax.target() ?: return error("No permitted focused window")
+                if (!args.has("from_x") || !args.has("from_y") ||
+                    !args.has("to_x") || !args.has("to_y")) return error("Missing coordinates")
+                val x0 = args.optDouble("from_x",-1.0)
+                val y0 = args.optDouble("from_y",-1.0)
+                val x1 = args.optDouble("to_x",-1.0)
+                val y1 = args.optDouble("to_y",-1.0)
+                if (listOf(x0,y0,x1,y1).any { !it.isFinite() || it !in 0.0..1000.0 })
+                    return error("Expected normalized coordinates from 0 to 1000")
+                val ms = args.optLong("duration_ms",240L)
+                if (ms !in 70L..800L) return error("Invalid duration")
+                val bounds = ax.getSystemService(WindowManager::class.java)?.maximumWindowMetrics?.bounds
+                    ?: return error("No screen")
+                if (bounds.width() <= 0 || bounds.height() <= 0) return error("No screen")
+                fun scaleX(v: Double) = bounds.left + (v / 1000.0 * (bounds.width()-1)).toFloat()
+                fun scaleY(v: Double) = bounds.top + (v / 1000.0 * (bounds.height()-1)).toFloat()
+                val path = Path().apply {
+                    moveTo(scaleX(x0),scaleY(y0))
+                    lineTo(scaleX(x1),scaleY(y1))
+                }
+                val gesture = GestureDescription.Builder()
+                    .addStroke(GestureDescription.StrokeDescription(path,0L,ms)).build()
+                gesturePending = true
+                val granted = runCatching {
+                    ax.dispatchGesture(gesture, object: AccessibilityService.GestureResultCallback() {
+                        override fun onCompleted(description: GestureDescription) {
+                            gesturePending = false
+                            invalidate()
+                        }
+                        override fun onCancelled(description: GestureDescription) {
+                            gesturePending = false
+                            invalidate()
+                        }
+                    }, android.os.Handler(android.os.Looper.getMainLooper()))
+                }.getOrDefault(false)
+                if (!granted) {
+                    gesturePending = false
+                    error("Gesture rejected")
+                } else {
+                    invalidate()
+                    success().put("note","Swipe submitted; read screen to check result")
+                }
+            }
             "list_apps" -> {
                 val apps = context.packageManager.queryIntentActivities(
                     Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
@@ -127,10 +189,43 @@ internal class JarvisPhoneTools(private val context: Context) {
                 val node = ax.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return error("No focused editor")
                 if (!node.refresh() || !safe(node) || !node.isEnabled || !node.isEditable ||
                     node.windowId != target.id) return error("Editor unavailable")
+                val mode = args.optString("mode","replace")
+                if (mode !in listOf("replace","insert","append")) return error("Invalid typing mode")
+                val old = node.text?.toString().orEmpty()
+                if (old.length > 4000) return error("Editor content too large")
+                val start = node.textSelectionStart
+                val end = node.textSelectionEnd
+                val output = when (mode) {
+                    "replace" -> text
+                    "append" -> old + text
+                    else -> {
+                        if (start !in 0..old.length || end !in 0..old.length)
+                            return error("Caret position unavailable")
+                        old.replaceRange(minOf(start,end), maxOf(start,end), text)
+                    }
+                }
                 nodes.clear()
                 if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-                })) success() else error("Editor rejected text")
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, output)
+                })) success().put("note","Text accepted; verify editor")
+                else error("Editor rejected text")
+            }
+            "next_field" -> {
+                val target = ax.target() ?: return error("No permitted focused window")
+                val node = ax.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return error("No focused editor")
+                if (!node.refresh() || !safe(node) || node.windowId != target.id)
+                    return error("Focused editor unavailable")
+                val ime = ax.inputMethod ?: return error("Keyboard not attached")
+                val info = ime.currentInputEditorInfo ?: return error("Editor info unavailable")
+                if (info.packageName != node.packageName?.toString() || SkydiveEditor.sensitive(info.inputType))
+                    return error("Editor binding changed")
+                val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
+                if (action != EditorInfo.IME_ACTION_NEXT &&
+                    info.imeOptions and EditorInfo.IME_FLAG_NAVIGATE_NEXT == 0)
+                    return error("Editor has no Next action")
+                val accepted = ime.currentInputConnection?.performEditorAction(EditorInfo.IME_ACTION_NEXT) == true
+                invalidate()
+                if (accepted) success() else error("Next field unavailable")
             }
             "back", "home" -> {
                 if (ax.target() == null) return error("No permitted focused window")
@@ -156,6 +251,13 @@ internal class JarvisPhoneTools(private val context: Context) {
                 """{"name":{"type":"string"}}""","""["name"]""")
             tool("device_status","Read battery percentage, charging state and internet connectivity")
             tool("integration_status","Check Shizuku connection and whether Termux is installed; diagnostics only")
+            tool("recent_apps","Open the Android recent-apps switcher without leaving the ongoing session")
+            tool("notifications","Open notifications panel")
+            tool("quick_settings","Open quick settings panel")
+            tool("swipe_screen","Swipe on the unlocked permitted screen, e.g. switch an app tab. Coordinates normalized 0–1000; read the screen after.",
+                """{"from_x":{"type":"number"},"from_y":{"type":"number"},"to_x":{"type":"number"},"to_y":{"type":"number"},"duration_ms":{"type":"integer","minimum":70,"maximum":800}}""",
+                """["from_x","from_y","to_x","to_y"]""")
+            tool("next_field","Move to the next input field through a verified keyboard Next action")
             tool("list_apps","List available app names and package identifiers")
             tool("open_app","Open an app explicitly requested by the owner","""{"package":{"type":"string"}}""","""["package"]""")
             tool("read_screen","Read accessible labels and node IDs in the focused window")
@@ -164,7 +266,8 @@ internal class JarvisPhoneTools(private val context: Context) {
             tool("scroll_node","Scroll an accessible node",
                 """{"snapshot":{"type":"integer"},"id":{"type":"integer"},"direction":{"type":"string","enum":["forward","backward"]}}""",
                 """["snapshot","id","direction"]""")
-            tool("type_text","Replace text in the currently focused editable field","""{"text":{"type":"string"}}""","""["text"]""")
+            tool("type_text","Type in a focused editor. Default replaces text; mode insert types at caret and append adds to end.",
+                """{"text":{"type":"string"},"mode":{"type":"string","enum":["replace","insert","append"]}}""","""["text"]""")
             tool("back","Navigate back in the permitted focused window")
             tool("home","Navigate home from the permitted focused window")
         }

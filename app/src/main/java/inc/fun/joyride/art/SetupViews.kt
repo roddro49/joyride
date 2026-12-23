@@ -548,7 +548,8 @@ internal class HomeView(context: Context, start: () -> Unit, options: (View) -> 
         panel.show(signing, finishing, canResume, error)
     }
 
-    fun show(live: Boolean, pending: Boolean, message: String, addWidget: (() -> Unit)? = null) {
+    fun show(live: Boolean, pending: Boolean, message: String, addWidget: (() -> Unit)? = null,
+        repair: (() -> Unit)? = null) {
         access?.let {
             removeView(it)
             access = null
@@ -568,12 +569,14 @@ internal class HomeView(context: Context, start: () -> Unit, options: (View) -> 
             status.isFocusable = true
             status.visibility = VISIBLE
         } else {
-            status.setOnClickListener(null)
-            status.isClickable = false
-            status.isFocusable = false
-            status.minimumHeight = 0
-            status.setTextColor(muted)
-            status.text = message
+            status.setOnClickListener(if (repair != null && !live && message.isNotEmpty()) {
+                { repair() }
+            } else null)
+            status.isClickable = repair != null && !live && message.isNotEmpty()
+            status.isFocusable = status.isClickable
+            status.minimumHeight = if (status.isClickable) context.dp(48) else 0
+            status.setTextColor(if (status.isClickable) 0xff67b3ff.toInt() else muted)
+            status.text = if (status.isClickable) message + "\nTap here to check Accessibility settings." else message
             status.visibility = if (message.isEmpty()) GONE else VISIBLE
         }
     }

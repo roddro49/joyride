@@ -234,9 +234,27 @@ class MainActivity : ComponentActivity() {
                 if (!widgetStart && !live && !pendingStart && message.isEmpty() && visible.value === this) {
                     offerWidget = offerWidget || StartWidget.takeOffer(this, setup)
                 }
-                val status = if (controlsWait.deadline != 0L) getString(R.string.controls_wait) else message
-                view.show(live, pendingStart, status, if (offerWidget) ::addWidget else null)
+                val status = if (controlsWait.deadline != 0L) {
+                    if (connected) getString(R.string.controls_wait)
+                    else if (controlsEnabled) "Accessibility is enabled, but Android has not connected the service."
+                    else "Joyride Controls are disabled."
+                } else message
+                val canRepair = !live && !connected && (controlsWait.deadline != 0L ||
+                    status.contains("Controls", ignoreCase = true) ||
+                    status.contains("Accessibility", ignoreCase = true))
+                view.show(live, pendingStart, status, if (offerWidget) ::addWidget else null,
+                    if (canRepair) ::openControlsRepair else null)
             }
+        }
+    }
+
+    private fun openControlsRepair() {
+        try {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                .putExtra(":settings:fragment_args_key", controls.flattenToString()))
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null)))
         }
     }
 
@@ -414,6 +432,10 @@ class MainActivity : ComponentActivity() {
             options.setOnDismissListener { popup = null }
             popup = options
             return options.show()
+        }
+        options.menu.add("Repair Joyride Controls").setOnMenuItemClickListener {
+            openControlsRepair()
+            true
         }
         options.menu.add("JARVIS Live (API)").setOnMenuItemClickListener {
             startActivity(Intent(this, JarvisActivity::class.java))
