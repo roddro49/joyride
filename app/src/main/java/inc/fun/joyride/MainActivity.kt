@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private var widgetStart = false
     private var offerWidget = false
     private var pendingStart = false
+    private var pendingTask = ""
+    private val taskMemory by lazy { getSharedPreferences("jarvis_chat_tasks", MODE_PRIVATE) }
     private var popup: PopupMenu? = null
     private var dialog: AlertDialog? = null
 
@@ -89,6 +91,7 @@ class MainActivity : ComponentActivity() {
         awaitingLogin = state?.getBoolean("awaitingLogin") ?: signing
         accessStep = state?.getString("accessStep")?.let(AccessStep::valueOf) ?: AccessStep.INTRO
         pendingStart = state?.getBoolean("pendingStart") == true
+        pendingTask = state?.getString("pendingTask").orEmpty()
         controlsWait.deadline = state?.getLong("controlsDeadline") ?: 0L
         accessDenied = state?.getBoolean("accessDenied") == true
         widgetStart = state?.getBoolean("widgetStart") ?: isWidgetStart(intent)
@@ -112,6 +115,7 @@ class MainActivity : ComponentActivity() {
         out.putBoolean("accessDenied", accessDenied)
         out.putBoolean("widgetStart", widgetStart)
         out.putBoolean("pendingStart", pendingStart)
+        out.putString("pendingTask", pendingTask)
         out.putLong("controlsDeadline", controlsWait.deadline)
     }
 
@@ -437,8 +441,16 @@ class MainActivity : ComponentActivity() {
             openControlsRepair()
             true
         }
-        options.menu.add("JARVIS Live (API)").setOnMenuItemClickListener {
-            startActivity(Intent(this, JarvisActivity::class.java))
+        options.menu.add("JARVIS: সেভ করা টাস্ক").setOnMenuItemClickListener {
+            chooseChatTask()
+            true
+        }
+        options.menu.add("JARVIS: নতুন টেক্সট টাস্ক").setOnMenuItemClickListener {
+            editChatTask()
+            true
+        }
+        options.menu.add("JARVIS: ১–৬ ঘণ্টার স্থানীয় এজেন্ট").setOnMenuItemClickListener {
+            startActivity(Intent(this, PersistentAgentActivity::class.java))
             true
         }
         options.menu.add(R.string.add_widget).setOnMenuItemClickListener {
@@ -463,6 +475,7 @@ class MainActivity : ComponentActivity() {
         options.menu.add(R.string.sign_out).setOnMenuItemClickListener {
             accessDenied = false
             awaitingLogin = false
+            pendingTask = ""
             login.signOut()
             setup.edit().remove("finished").apply()
             message = ""
@@ -472,6 +485,54 @@ class MainActivity : ComponentActivity() {
         options.setOnDismissListener { popup = null }
         popup = options
         options.show()
+    }
+
+    private fun editChatTask(oldName: String = "", oldTask: String = "") {
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        val name = EditText(this).apply { hint = "শর্টকাটের নাম"; setSingleLine(true); setText(oldName) }
+        val task = EditText(this).apply { hint = "কাজের সম্পূর্ণ নির্দেশনা"; minLines = 4; setText(oldTask) }
+        fields.addView(name); fields.addView(task)
+        val dialog = AlertDialog.Builder(this).setTitle("ChatGPT টাস্ক মেমোরি")
+            .setView(fields).setNegativeButton("বাতিল",null)
+            .setNeutralButton("শুধু সেভ",null).setPositiveButton("সেভ ও শুরু",null).create()
+        dialog.setOnShowListener {
+            fun save(run: Boolean) {
+                val n = name.text.toString().trim()
+                val t = task.text.toString().trim()
+                if (n.isEmpty() || n.length > 80 || t.isEmpty() || t.length > 4000) {
+                    task.error = "নাম ১–৮০, নির্দেশনা ১–৪০০০ অক্ষর"; return
+                }
+                if (!taskMemory.edit().putString(n,t).commit()) { task.error = "সেভ হয়নি"; return }
+                dialog.dismiss()
+                if (run) startSavedChatTask(t)
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { save(false) }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { save(true) }
+        }
+        dialog.show()
+    }
+
+    private fun chooseChatTask() {
+        val names = taskMemory.all.keys.sorted().toTypedArray()
+        if (names.isEmpty()) { editChatTask(); return }
+        AlertDialog.Builder(this).setTitle("সেভ করা টাস্ক").setItems(names) { _, i ->
+            val name = names[i]
+            val task = taskMemory.getString(name, "").orEmpty()
+            AlertDialog.Builder(this).setTitle(name).setMessage(task)
+                .setNegativeButton("সম্পাদনা") { _, _ -> editChatTask(name, task) }
+                .setNeutralButton("বাতিল",null)
+                .setPositiveButton("ChatGPT শুরু") { _, _ -> startSavedChatTask(task) }.show()
+        }.setNegativeButton("বাতিল",null).show()
+    }
+
+    private fun startSavedChatTask(task: String) {
+        if (page != Page.HOME || accessDenied || signing || live || pendingStart || !login.signedIn) return
+        pendingTask = task
+        startVoice()
+        if (!pendingStart) pendingTask = ""
     }
 
     private fun startVoice() {
@@ -511,6 +572,7 @@ class MainActivity : ComponentActivity() {
         if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) share()
         else {
             pendingStart = false
+            pendingTask = ""
             message = "Allow microphone access to start a voice session."
             refresh()
         }
@@ -520,10 +582,12 @@ class MainActivity : ComponentActivity() {
         super.onActivityResult(code, result, data)
         if (code != SCREEN || !pendingStart) return
         pendingStart = false
+        val task = pendingTask
+        pendingTask = ""
         if (result == RESULT_OK && data != null && login.signedIn && !live) {
             if (!connected) message = getString(R.string.controls_timeout)
             else startForegroundService(Intent(this, SkydiveForeground::class.java)
-                .putExtra("projection", data).putExtra("task", ""))
+                .putExtra("projection", data).putExtra("task", task))
         }
         refresh()
     }
