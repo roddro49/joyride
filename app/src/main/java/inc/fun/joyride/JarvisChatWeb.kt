@@ -147,7 +147,7 @@ internal object JarvisChatWeb {
 You are ChatGPT in the owner's regular consumer web chat. Help JARVIS use
 Android Accessibility for the owner's own phone. Respond in Bengali.
 Your response must begin with JV_REPLY_ followed immediately by digits:
-""".trimIndent()+"\n"+id+"""
+""".trimIndent()+"\n"+id+"\n"+"""
 Do not use Markdown or code fences. Immediately after the start delimiter,
 write ONE compact JSON object, then JV_END_ followed immediately by the same
 digits. JSON schema {"say":"বাংলায় বলুন","actions":[],"done":true}.

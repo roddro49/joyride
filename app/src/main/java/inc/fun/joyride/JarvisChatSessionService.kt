@@ -39,6 +39,7 @@ class JarvisChatSessionService:Service() {
     private var command=""
     private var nonce=""
     private var nonceCount=0
+    private var speechErrors=0
     private var chain=0
     private var answerDeadline=0L
     private var runner:JarvisPhoneRunner?=null
@@ -135,6 +136,7 @@ class JarvisChatSessionService:Service() {
                 override fun onEvent(eventType:Int,params:Bundle?){}
                 override fun onResults(results:Bundle?){
                     listening=false
+                    speechErrors=0
                     if(!running || busy)return
                     val value=results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()?.trim().orEmpty()
@@ -144,10 +146,12 @@ class JarvisChatSessionService:Service() {
                 override fun onError(error:Int){
                     listening=false
                     if(!running || busy)return
+                    speechErrors=(speechErrors+1).coerceAtMost(8)
                     status="Speech status "+error
-                    if(error!=SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS &&
-                        error!=SpeechRecognizer.ERROR_CLIENT)
-                        main.postDelayed(restartListening,1300L)
+                    if(error!=SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS){
+                        val backoff=(1100L*speechErrors).coerceAtMost(7500L)
+                        main.postDelayed(restartListening,backoff)
+                    }
                 }
             })
         }
@@ -226,7 +230,7 @@ class JarvisChatSessionService:Service() {
             answerDeadline=SystemClock.uptimeMillis()+60000L
             status="ChatGPT-এর উত্তর পড়ছি…"
             main.postDelayed(poll,320L)
-        },if(speed==JarvisSpeed.MAX)110L else 220L)
+        },if(speed==JarvisSpeed.MAX)240L else 360L)
     }
     private fun process(reply:JarvisChatWeb.Reply){
         if(!running)return
