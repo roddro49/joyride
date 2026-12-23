@@ -269,7 +269,19 @@ class JarvisWorkflowActivity: Activity() {
         val key=names.firstOrNull {it.equals(phrase,true)}
         if(key!=null)startProfile(key) else toast("এই নামে কোনো সেভ করা কাজ নেই: "+phrase)
     }
-    override fun onResume(){super.onResume();main.post(update)}
+    override fun onResume(){
+        super.onResume()
+        main.post(update)
+        // Android can stop background services while keeping the owner's saved
+        // workflow active. Reopening JARVIS restores the last committed step.
+        if(workflowPrefs().getBoolean("active",false) &&
+            JarvisWorkflowService.active==null) {
+            runCatching {
+                startForegroundService(Intent(this,JarvisWorkflowService::class.java)
+                    .setAction("restore"))
+            }.onFailure {toast("আগের কাজ চালু করতে Android বাধা দিয়েছে")}
+        }
+    }
     override fun onPause(){main.removeCallbacks(update);super.onPause()}
 }
 
@@ -320,6 +332,10 @@ private fun compileWorkflow(text:String,app:String):JSONArray?{
 }
 
 class JarvisWorkflowService:Service(){
+    companion object {
+        @Volatile var active:JarvisWorkflowService?=null
+            private set
+    }
     private val main=Handler(Looper.getMainLooper())
     private var workflow:JSONObject?=null
     private var actions=JSONArray()
@@ -333,7 +349,8 @@ class JarvisWorkflowService:Service(){
         if(intent?.action=="stop"){stopAgent("বন্ধ করা হয়েছে");return START_NOT_STICKY}
         if(intent?.action=="pause"){
             workflowPrefs().edit().putBoolean("paused",true).commit()
-            if(armed) report("বিরতিতে — Resume দিলে চলবে")
+            if(!armed){stopSelf();return START_NOT_STICKY}
+            report("বিরতিতে — Resume দিলে চলবে")
             return START_STICKY
         }
         if(intent?.action=="resume"){
@@ -366,6 +383,7 @@ class JarvisWorkflowService:Service(){
                 startForeground(WORKFLOW_NOTIFICATION,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             else startForeground(WORKFLOW_NOTIFICATION,n)
             armed=true
+            active=this
             main.post(plan)
         }catch(_:Exception){stopAgent("Android সার্ভিস চালু হয়নি");return START_NOT_STICKY}
         return START_STICKY
@@ -394,6 +412,7 @@ class JarvisWorkflowService:Service(){
     }
     private fun stopAgent(msg:String){
         armed=false;executingGesture=false
+        if(active===this)active=null
         main.removeCallbacksAndMessages(null)
         workflowPrefs().edit().putBoolean("active",false).putString("status",msg).commit()
         runCatching{stopForeground(STOP_FOREGROUND_REMOVE)}
@@ -414,10 +433,21 @@ class JarvisWorkflowService:Service(){
         schedule(delayMs())
     }
     private fun fail(reason:String){
-        if(retries++<3){
-            report("আবার চেষ্টা: "+reason.take(55))
+        retries++
+        // Wait rather than repeatedly hammering an app whose UI is loading.
+        // Invalid or removed apps are not recoverable by waiting.
+        val transient=reason.contains("লেখা পাওয়া যায়নি") ||
+            reason.contains("লেখার ঘর নেই") || reason.contains("সোয়াইপ")
+        if(retries<=3){
+            report("আবার চেষ্টা "+retries+"/3: "+reason.take(55))
             schedule(650L*retries)
-        }else stopAgent("কাজ থেমেছে, ধাপ "+(index+1)+": "+reason.take(100))
+        }else if(transient && workflow?.optBoolean("repeat",false)==true){
+            report("ধাপ "+(index+1)+" অপেক্ষায়: "+reason.take(75)+
+                " — ৩০ সেকেন্ড পর আবার পরীক্ষা")
+            // Do not reset retries. While the UI remains incompatible this
+            // workflow stays visibly waiting instead of spinning at MAX speed.
+            schedule(30_000L)
+        }else stopAgent("ধাপ "+(index+1)+" অসম্পূর্ণ: "+reason.take(100))
     }
     private fun step(){
         if(stopped()){stopAgent("বন্ধ");return}
@@ -571,6 +601,7 @@ class JarvisWorkflowService:Service(){
         }
     }
     override fun onDestroy(){
+        if(active===this)active=null
         main.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
