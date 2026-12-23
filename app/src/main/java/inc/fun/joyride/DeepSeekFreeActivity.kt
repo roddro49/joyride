@@ -43,6 +43,7 @@ class DeepSeekFreeActivity : Activity() {
             text=value; setOnClickListener { clicked() }; column.addView(this)
         }
         label("DeepSeek Free JARVIS",26f)
+        button("JARVIS • দীর্ঘমেয়াদি এজেন্ট") { startActivity(Intent(this,PersistentAgentActivity::class.java)) }
         label("ফ্রি DeepSeek চ্যাটে Chrome দিয়ে লগইন। কোনো API Key বা ক্রেডিট প্রয়োজন নেই। তবে AI-এর JSON উত্তর Copy করে এখানে চালু করতে হবে।")
         label("১. আপনার কাজ")
         task=EditText(this).apply {
