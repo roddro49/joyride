@@ -18,7 +18,7 @@ internal class JarvisGameTouch(private val ax: SkydiveWindows) {
     private val main = Handler(Looper.getMainLooper())
     private var active = false
     private var epoch = 0
-    data class Point(val x: Float, val y: Float)
+    data class Point(val x: Float, val y: Float, val toX: Float = x, val toY: Float = y)
     data class Request(val points: List<Point>, val repeat: Int, val duration: Long, val pause: Long)
 
     fun cancel() {
@@ -31,7 +31,11 @@ internal class JarvisGameTouch(private val ax: SkydiveWindows) {
     fun execute(req: Request, available: () -> Boolean, finished: (JSONObject) -> Unit): Boolean {
         if (active || req.points.isEmpty() || req.points.size > 5 || req.repeat !in 1..12 ||
             req.duration !in 25L..250L || req.pause !in 25L..500L ||
-            req.points.any { it.x !in 0f..1000f || it.y !in 0f..1000f }) return false
+            req.points.any {
+                !it.x.isFinite() || !it.y.isFinite() || !it.toX.isFinite() || !it.toY.isFinite() ||
+                    it.x !in 0f..1000f || it.y !in 0f..1000f ||
+                    it.toX !in 0f..1000f || it.toY !in 0f..1000f
+            }) return false
         if (!available()) return false
         active = true
         val token = ++epoch
@@ -56,7 +60,12 @@ internal class JarvisGameTouch(private val ax: SkydiveWindows) {
             for (point in req.points) {
                 val x = display.left + point.x / 1000f * (display.width() - 1)
                 val y = display.top + point.y / 1000f * (display.height() - 1)
-                val path = Path().apply { moveTo(x,y) }
+                val endX = display.left + point.toX / 1000f * (display.width() - 1)
+                val endY = display.top + point.toY / 1000f * (display.height() - 1)
+                val path = Path().apply {
+                    moveTo(x,y)
+                    if (x != endX || y != endY) lineTo(endX,endY)
+                }
                 b.addStroke(GestureDescription.StrokeDescription(path,0,req.duration))
             }
             var delivered = false

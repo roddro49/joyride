@@ -27,6 +27,7 @@ class JarvisActivity : Activity() {
     private lateinit var shortcutName: EditText
     private lateinit var shortcutSteps: EditText
     private lateinit var shortcutInfo: TextView
+    private lateinit var speedMode: Spinner
     private lateinit var start: Button
     private lateinit var send: Button
     private val main = Handler(Looper.getMainLooper())
@@ -75,6 +76,21 @@ class JarvisActivity : Activity() {
             text = s; setOnClickListener { action() }; column.addView(this)
         }
         label("JARVIS Live — experimental API mode")
+        label("Speed profile (applies to new and active sessions)")
+        speedMode = Spinner(this).apply {
+            val names = JarvisSpeed.entries.map { it.name }
+            adapter = ArrayAdapter(this@JarvisActivity, android.R.layout.simple_spinner_dropdown_item, names)
+            setSelection(JarvisSpeed.from(prefs.getString("speed", "NORMAL")).ordinal)
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                    val chosen = JarvisSpeed.entries[position]
+                    prefs.edit().putString("speed", chosen.name).apply()
+                    JarvisVoiceService.active?.changeSpeed(chosen)
+                }
+            }
+            column.addView(this)
+        }
         label("Talk or type in Bangla. Audio and requested screen context go to OpenAI. API usage is billed separately. Use a restricted project key; it is kept in memory for this session only.")
         key = EditText(this).apply {
             hint = "OpenAI API key"
@@ -129,6 +145,23 @@ class JarvisActivity : Activity() {
         }
         button("Show saved shortcuts") {
             shortcutInfo.text = JarvisShortcuts(this).list().joinToString(", ").ifBlank { "No shortcuts saved." }
+        }
+        label("Game controller: 0–1000 coordinates. Three fingers can move, aim and fire together.")
+        val gamePoints = EditText(this).apply {
+            hint = "x,y,toX,toY ; x,y,toX,toY ; x,y"
+            column.addView(this)
+        }
+        button("Game touch burst (use only with JARVIS Live running)") {
+            val raw = gamePoints.text.toString().split(';').map { it.trim() }.filter { it.isNotEmpty() }
+            val pts = raw.mapNotNull { part ->
+                val v = part.split(',').mapNotNull { it.trim().toFloatOrNull() }
+                if (v.size == 2) JarvisGameTouch.Point(v[0], v[1])
+                else if (v.size == 4) JarvisGameTouch.Point(v[0], v[1], v[2], v[3])
+                else null
+            }
+            val service = JarvisVoiceService.active
+            if (pts.size != raw.size || service == null || !service.runGameDemo(pts))
+                Toast.makeText(this, "Start JARVIS Live and enter 1–5 valid points.", Toast.LENGTH_LONG).show()
         }
         start = button("Start live conversation") { begin() }
         button("Stop live conversation") { cancelWait(); JarvisVoiceService.active?.stopSession("Stopped") }
