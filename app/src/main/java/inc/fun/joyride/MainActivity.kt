@@ -563,6 +563,11 @@ class MainActivity : ComponentActivity() {
         pendingTask = ""
         offerWidget = false
         message = ""
+        if (PersistentAgentService.isArmed(this)) {
+            message = "Stop the local agent before starting ChatGPT."
+            refresh()
+            return
+        }
         if (JarvisVoiceService.active != null) {
             message = "Stop JARVIS Live before starting Joyride."
             refresh()
