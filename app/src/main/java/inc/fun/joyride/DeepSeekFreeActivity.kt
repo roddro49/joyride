@@ -175,6 +175,19 @@ class DeepSeekFreeActivity : Activity() {
         note("আপনার ফোন অ্যাসিস্ট্যান্ট",18f)
         note("Start চাপলে Chrome-এ DeepSeek-এর ফ্রি চ্যাট খুলবে। চাইলে আগে কাজটি লিখে বা বাংলায় বলে দিন।")
         statusView=note(serviceState(),13f)
+        note("কাজের স্পিড",14f)
+        val speedControl=Spinner(this)
+        speedControl.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,
+            JarvisSpeed.entries.map { it.name })
+        speedControl.setSelection(JarvisSpeed.from(prefs.getString("speed","FAST")).ordinal)
+        speedControl.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+            override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,
+                view:android.view.View?,position:Int,id:Long){
+                prefs.edit().putString("speed",JarvisSpeed.entries[position].name).apply()
+            }
+        }
+        root.addView(speedControl)
         taskBox=editor("আপনি কী করতে চান? (ঐচ্ছিক)",3).also{it.setText(draftTask)}
         button("🎙️ বাংলায় বলে কাজ লিখুন") {speak()}
         button("▶  START — DeepSeek খুলুন",true) {
