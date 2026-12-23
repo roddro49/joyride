@@ -5,6 +5,9 @@ import android.app.KeyguardManager
 import android.content.Intent
 import android.content.Context
 import android.os.Bundle
+import android.os.BatteryManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.PowerManager
 import android.view.accessibility.AccessibilityNodeInfo
 import inc.`fun`.joyride.skydive.SkydiveWindows
@@ -38,6 +41,14 @@ internal class JarvisPhoneTools(private val context: Context) {
         val ax = SkydiveWindows.instance ?: return error("Accessibility is disconnected")
         if (!unlocked()) return error("Phone is locked")
         return when (name) {
+            "device_status" -> {
+                val battery = context.getSystemService(BatteryManager::class.java)
+                val cm = context.getSystemService(ConnectivityManager::class.java)
+                val network = cm?.getNetworkCapabilities(cm.activeNetwork)
+                success().put("battery_percent", battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
+                    .put("charging", battery?.isCharging)
+                    .put("internet_validated", network?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
+            }
             "integration_status" -> success()
                 .put("shizuku", JarvisIntegrations.shizukuStatus())
                 .put("termux_installed", JarvisIntegrations.installed(context, "com.termux"))
@@ -138,6 +149,7 @@ internal class JarvisPhoneTools(private val context: Context) {
                     .put("parameters",JSONObject().put("type","object").put("properties",JSONObject(props))
                         .put("required",JSONArray(required)).put("additionalProperties",false)))
             }
+            tool("device_status","Read battery percentage, charging state and internet connectivity")
             tool("integration_status","Check Shizuku connection and whether Termux is installed; diagnostics only")
             tool("list_apps","List available app names and package identifiers")
             tool("open_app","Open an app explicitly requested by the owner","""{"package":{"type":"string"}}""","""["package"]""")

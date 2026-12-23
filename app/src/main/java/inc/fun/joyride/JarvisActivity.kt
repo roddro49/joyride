@@ -88,6 +88,14 @@ class JarvisActivity : Activity() {
             column.addView(this)
         }
         button("Accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        button("Battery optimization settings") {
+            runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                .onFailure { Toast.makeText(this, "Open battery settings from Android Settings", Toast.LENGTH_LONG).show() }
+        }
+        button("JARVIS app settings") {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:" + packageName)))
+        }
         integrationStatus = label("Checking optional integrations…")
         button("Open Shizuku") { openIntegration("moe.shizuku.privileged.api") }
         button("Authorize Shizuku diagnostics") {

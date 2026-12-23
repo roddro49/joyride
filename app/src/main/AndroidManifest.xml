@@ -35,7 +35,7 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <service android:name=".JarvisVoiceService" android:exported="false" android:foregroundServiceType="microphone"/>
+        <service android:name=".JarvisVoiceService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="microphone"/>
         <activity-alias android:name="${applicationId}.WidgetStart"
             android:targetActivity=".MainActivity" android:exported="false"/>
         <receiver android:name=".StartWidget" android:exported="false" android:label="@string/widget_name">
