@@ -1,4 +1,4 @@
-package inc.\`fun\`.joyride
+package inc.`fun`.joyride
 
 import android.Manifest
 import android.app.Activity
@@ -22,7 +22,7 @@ class DeepSeekFreeActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val render = object : Runnable {
         override fun run() {
-            val connected = inc.\`fun\`.joyride.skydive.SkydiveWindows.instance != null
+            val connected = inc.`fun`.joyride.skydive.SkydiveWindows.instance != null
             status.text = (if(connected) "Accessibility: connected" else "Accessibility: check Settings") +
                 "\n" + DeepSeekFreeExecutorService.status
             main.postDelayed(this,500L)
@@ -105,7 +105,7 @@ swipe-এর জন্য from_x,from_y,to_x,to_y (0..1000), wait-এর জন�
         button("▶ অনুমোদিত ধাপগুলো ফোনে চালান") {
             validate(result.text.toString())
             val chosen=plan ?: return@button
-            if(inc.\`fun\`.joyride.skydive.SkydiveWindows.instance == null) {
+            if(inc.`fun`.joyride.skydive.SkydiveWindows.instance == null) {
                 Toast.makeText(this,"Accessibility চালু করুন",Toast.LENGTH_LONG).show()
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 return@button
