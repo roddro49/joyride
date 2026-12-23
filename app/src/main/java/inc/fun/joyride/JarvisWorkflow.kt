@@ -35,7 +35,7 @@ private fun validProfile(v:JSONObject?):Boolean {
     val steps=v.optJSONArray("steps")?:return false
     return v.optString("name").isNotBlank() && steps.length() in 1..16 &&
         v.optString("pkg").matches(Regex("[A-Za-z][\\w]*(\\.[\\w]+)+")) &&
-        v.optInt("hours",-1) in 0..6 &&
+        v.optInt("hours",-1) in 0..24 &&
         v.optString("speed") in setOf("SLOW","NORMAL","FAST","MAX")
 }
 
@@ -53,10 +53,14 @@ class JarvisWorkflowActivity: Activity() {
     private val main=Handler(Looper.getMainLooper())
     private val update=object:Runnable {
         override fun run(){
-            feedback.text = workflowPrefs().getString("status","কোনো কাজ চলছে না") +
-                "\nমোট সম্পন্ন ধাপ: "+workflowPrefs().getInt("steps_done",0) +
-                "\nমোট চক্র: "+workflowPrefs().getInt("cycles",0) +
-                "\nAccessibility: "+if(SkydiveWindows.instance!=null)"চালু" else "বন্ধ"
+            val p=workflowPrefs()
+            val running=p.getBoolean("active",false)
+            val unlimited=p.getLong("deadline_wall",0L)==0L
+            feedback.text = p.getString("status","কোনো কাজ চলছে না") +
+                "\nসেশন: "+if(running) (if(unlimited)"আনলিমিটেড" else "নির্দিষ্ট সময়") else "বন্ধ"
+            feedback.append("\nসম্পন্ন ধাপ: "+p.getInt("steps_done",0) +
+                "\nচক্র: "+p.getInt("cycles",0) +
+                "\nAccessibility: "+if(SkydiveWindows.instance!=null)"চালু" else "বন্ধ")
             main.postDelayed(this,900L)
         }
     }
@@ -75,7 +79,7 @@ class JarvisWorkflowActivity: Activity() {
             text=t; isAllCaps=false;setOnClickListener{handler()}; content.addView(this)
         }
         caption("JARVIS · Workflows & Memory",24f)
-        caption("একটি নাম বলেই একাধিক কাজ চালান। নিয়মগুলো ফোনে সেভ থাকবে; Skydive-এর অনলাইন ব্যবহারসীমা এগুলো বন্ধ করে না।",14f)
+        caption("নাম দিয়ে একাধিক কাজ সেভ করে দীর্ঘ সময় চালান। স্থানীয় অটোমেশনে আমাদের নির্ধারিত সময়সীমা নেই; Skydive/ChatGPT-এর সার্ভার সীমা আলাদা।",14f)
         name=EditText(this).also{it.hint="শর্টকাট নাম: ইনস্টাগ্রাম";it.isSingleLine=true;content.addView(it)}
         caption("কোন অ্যাপে শুরু করবেন?")
         apps=packageManager.queryIntentActivities(
@@ -95,11 +99,12 @@ class JarvisWorkflowActivity: Activity() {
             hint="খুলো\nট্যাপ Reels\nঅপেক্ষা 2\nসোয়াইপ উপরে\nহোম"
             content.addView(this)
         }
-        caption("চলবে কতক্ষণ?")
+        caption("কাজের সময় — ডিফল্ট আনলিমিটেড (শুধু স্থানীয় অটোমেশন)")
         duration=Spinner(this).also{
             it.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,
-                listOf("একবার", "১ ঘণ্টা", "২ ঘণ্টা", "৩ ঘণ্টা", "৪ ঘণ্টা",
-                    "৫ ঘণ্টা", "৬ ঘণ্টা", "বন্ধ না করা পর্যন্ত"))
+                listOf("∞ আনলিমিটেড — Stop না দেওয়া পর্যন্ত", "একবার",
+                    "১ ঘণ্টা", "২ ঘণ্টা", "৩ ঘণ্টা", "৪ ঘণ্টা", "৫ ঘণ্টা",
+                    "৬ ঘণ্টা", "১২ ঘণ্টা", "২৪ ঘণ্টা"))
             content.addView(it)
         }
         caption("পুনরাবৃত্তির বিরতি")
@@ -137,14 +142,33 @@ class JarvisWorkflowActivity: Activity() {
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE,"bn-BD"),81)
             }catch(_:Exception){toast("ভয়েস ইনপুট পাওয়া যাচ্ছে না")}
         }
+        control("⏸ সাময়িক বিরতি"){
+            workflowPrefs().edit().putBoolean("paused",true)
+                .putString("status","বিরতিতে — Resume দিলে চলবে").commit()
+            startService(Intent(this,JarvisWorkflowService::class.java).setAction("pause"))
+        }
+        control("▶ বিরতি থেকে আবার চালু করুন"){
+            if(workflowPrefs().getBoolean("active",false)) {
+                workflowPrefs().edit().putBoolean("paused",false)
+                    .putString("status","আগের কাজ আবার শুরু হচ্ছে").commit()
+                runCatching {
+                    startForegroundService(Intent(this,JarvisWorkflowService::class.java)
+                        .setAction("resume"))
+                }.onFailure {toast("Android সেবা চালু করেনি; ব্যাটারি সেটিংস পরীক্ষা করুন")}
+            }else toast("আগে একটি সেভ করা কাজ চালু করুন")
+        }
         control("■ এজেন্ট বন্ধ করুন"){
             workflowPrefs().edit().putBoolean("active",false)
                 .putString("status","আপনি বন্ধ করেছেন").commit()
             startService(Intent(this,JarvisWorkflowService::class.java).setAction("stop"))
         }
+        control("⚡ Battery / Background Permission খুলুন") {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:"+packageName)))
+        }
         control("Accessibility অনুমতি"){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}
         feedback=caption("প্রস্তুত",14f)
-        caption("এটি ফোনে সংরক্ষিত নির্দিষ্ট কাজের অটোমেশন। ChatGPT-এর স্বতন্ত্র AI সিদ্ধান্ত বা ২৪ ঘণ্টা অনলাইন সেশনের বিকল্প নয়। ফোন লক/স্ক্রিন বন্ধ থাকলে কাজ অপেক্ষা করবে।",13f)
+        caption("আনলিমিটেড মানে Stop না দেওয়া পর্যন্ত স্থানীয় নিয়ম চলার চেষ্টা করবে। Android স্ক্রিন লক, ব্যাটারি অপ্টিমাইজেশন, Force Stop বা Accessibility বিচ্ছিন্ন হলে কাজ সাময়িক বন্ধ থাকতে পারে। ChatGPT/Skydive-এর কোটা এর মাধ্যমে বাড়ে না।",13f)
     }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
     private fun profile(key:String?)=key?.let{workflowDb().workflowAt(it)}
@@ -159,7 +183,14 @@ class JarvisWorkflowActivity: Activity() {
         val idx=apps.indexOfFirst{it.second==app}
         if(idx>=0)packages.setSelection(idx)
         val hours=v.optInt("hours",0)
-        duration.setSelection(if(hours==0 && v.optBoolean("repeat",false))7 else hours)
+        duration.setSelection(when {
+            !v.optBoolean("repeat",false)->1
+            hours==0->0
+            hours in 1..6->hours+1
+            hours==12->8
+            hours==24->9
+            else->0
+        })
         cadence.setSelection(when(v.optLong("interval",60000L)){
             10000L->0;30000L->1;60000L->2;300000L->3;else->4
         })
@@ -176,8 +207,14 @@ class JarvisWorkflowActivity: Activity() {
         val steps=compileWorkflow(script,pkg)
         if(steps==null){instructions.error="অজানা নির্দেশ। খুলো/ট্যাপ/অপেক্ষা/সোয়াইপ/হোম/ব্যাক/লিখুন ব্যবহার করুন";return null}
         val pos=duration.selectedItemPosition
-        val repeat=pos!=0
-        val hours=if(pos==7)0 else pos
+        val repeat=pos!=1
+        val hours=when(pos) {
+            0,1->0
+            in 2..7->pos-1
+            8->12
+            9->24
+            else->0
+        }
         val periods=longArrayOf(10000L,30000L,60000L,300000L,600000L)
         val interval=periods[cadence.selectedItemPosition.coerceIn(0,4)]
         val data=JSONObject().put("name",key).put("pkg",pkg).put("script",script)
@@ -213,6 +250,7 @@ class JarvisWorkflowActivity: Activity() {
             .putLong("deadline_wall",if(limit>0)now+limit else 0L)
             .putLong("deadline_elapsed",if(limit>0)elapsed+limit else 0L)
             .putInt("index",0).putInt("cycles",0).putInt("steps_done",0)
+            .putBoolean("paused",false)
             .putString("status","চালু হচ্ছে: "+key).commit()
         if(!ok){toast("কাজের অবস্থা সেভ হয়নি");return}
         runCatching{
@@ -293,13 +331,24 @@ class JarvisWorkflowService:Service(){
     override fun onBind(intent:Intent?)=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
         if(intent?.action=="stop"){stopAgent("বন্ধ করা হয়েছে");return START_NOT_STICKY}
+        if(intent?.action=="pause"){
+            workflowPrefs().edit().putBoolean("paused",true).commit()
+            if(armed) report("বিরতিতে — Resume দিলে চলবে")
+            return START_STICKY
+        }
+        if(intent?.action=="resume"){
+            workflowPrefs().edit().putBoolean("paused",false).commit()
+            if(armed){schedule(100L);return START_STICKY}
+        }
         if(armed)return START_STICKY
         val prefs=workflowPrefs()
         val data=runCatching{JSONObject(prefs.getString("active_profile","{}"))}.getOrNull()
         if(!prefs.getBoolean("active",false)||!validProfile(data)){
             stopSelf();return START_NOT_STICKY
         }
-        val longRun=data!!.optBoolean("repeat",false)
+        // START_STICKY restores the last checkpoint when Android recreates this
+        // service. User Stop is still final; no unattended account re-login occurs.
+        data!!
         val end=prefs.getLong("deadline_wall",0L)
         if(end>0 && System.currentTimeMillis()>=end){
             stopAgent("সময় শেষ");return START_NOT_STICKY
@@ -373,6 +422,11 @@ class JarvisWorkflowService:Service(){
     private fun step(){
         if(stopped()){stopAgent("বন্ধ");return}
         val p=workflowPrefs()
+        if(p.getBoolean("paused",false)){
+            report("বিরতিতে — Resume দিলে চলবে")
+            schedule(1500L)
+            return
+        }
         val wall=p.getLong("deadline_wall",0L)
         val monotonic=p.getLong("deadline_elapsed",0L)
         if((wall>0 && System.currentTimeMillis()>=wall) ||
