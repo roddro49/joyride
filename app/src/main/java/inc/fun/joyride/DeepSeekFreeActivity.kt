@@ -255,8 +255,8 @@ class DeepSeekFreeActivity : Activity() {
                 "home","back","recent_apps" -> true
                 "open_app" -> item?.optString("package")?.matches(
                     Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+"))==true
-                "tap_label" -> item?.optString("label")?.length in 1..80
-                "type_text" -> item?.optString("text")?.length in 1..1000
+                "tap_label" -> (item?.optString("label")?.length ?: 0) in 1..80
+                "type_text" -> (item?.optString("text")?.length ?: 0) in 1..1000
                 "wait" -> (item?.optLong("ms")?:-1L) in 100L..1500L
                 "swipe" -> listOf("from_x","from_y","to_x","to_y").all {
                     val n=item?.optDouble(it,-1.0)?:-1.0
