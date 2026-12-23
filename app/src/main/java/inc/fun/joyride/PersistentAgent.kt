@@ -57,7 +57,7 @@ class PersistentAgentActivity : Activity() {
         override fun run() {
             status.text = memory().getString("status", "প্রস্তুত") +
                 "\nসংকেত সংখ্যা: " + memory().getInt("hits", 0) +
-                "\nAccessibility: " + if (SkydiveWindows.instance != null) "ON" else "OFF"
+                "\nAccessibility: " + (if (SkydiveWindows.instance != null) "ON" else "OFF")
             main.postDelayed(this, 1000L)
         }
     }
@@ -127,7 +127,7 @@ class PersistentAgentActivity : Activity() {
         button("■ থামান") { stopAgent() }
         button("Accessibility Settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         status = label("প্রস্তুত")
-        label("ফোন আনলক ও নির্বাচিত অ্যাপ সামনে থাকলে নিরীক্ষণ চলবে। স্ক্রিন লক বা অ্যাপ বদলালে অপেক্ষা করবে।")
+        label("ফোন আনলক ও নির্বাচিত অ্যাপ সামনে থাকলে নিরীক্ষণ চলবে। সংকেতের পুরো লেখা মিলতে হবে। স্ক্রিন লক বা অ্যাপ বদলালে অপেক্ষা করবে।")
     }
     private fun rules(): JSONObject = runCatching {
         JSONObject(memory().getString("rules","{}") ?: "{}")
@@ -144,7 +144,8 @@ class PersistentAgentActivity : Activity() {
         if (idx >= 0) apps.setSelection(idx) else toast("সেভ করা অ্যাপটি পাওয়া যাচ্ছে না")
     }
     private fun currentRule(): WatchRule? {
-        val pkg = packages.getOrNull(apps.selectedItemPosition)?.second ?: return null.also { toast("অ্যাপ নির্বাচন করুন") }
+        val pkg = packages.getOrNull(apps.selectedItemPosition)?.second
+        if (pkg == null) { toast("অ্যাপ নির্বাচন করুন"); return null }
         val rule = WatchRule(name.text.toString().trim(),pkg,signal.text.toString().trim(),
             hours.selectedItemPosition + 1,voice.isChecked)
         return WatchRule.parse(rule.json().toString()).also { if(it == null) toast("নাম ও সংকেতের লেখা দিন") }
@@ -179,7 +180,9 @@ class PersistentAgentActivity : Activity() {
         if (requestCode != 85 || resultCode != RESULT_OK) return
         val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim() ?: return
         if (spoken.equals("stop",true) || spoken in listOf("বন্ধ","থামো","থামান","বন্ধ করো")) { stopAgent(); return }
-        val rule = WatchRule.parse(rules().optJSONObject(spoken)?.toString())
+        val all = rules()
+        val key = all.keys().asSequence().firstOrNull { it.equals(spoken, ignoreCase = true) }
+        val rule = WatchRule.parse(key?.let { all.optJSONObject(it)?.toString() })
         if (rule == null) toast("সেভ করা শর্টকাটের সঙ্গে নাম মেলেনি") else start(rule)
     }
     override fun onResume() { super.onResume(); main.post(refresh) }
@@ -187,6 +190,14 @@ class PersistentAgentActivity : Activity() {
 }
 
 class PersistentAgentService : Service() {
+    companion object {
+        fun isArmed(context: Context): Boolean {
+            val p = context.memory()
+            return p.getBoolean("armed", false) &&
+                p.getLong("deadline", 0L) > System.currentTimeMillis() &&
+                p.getLong("elapsedDeadline", 0L) > SystemClock.elapsedRealtime()
+        }
+    }
     private val main = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -200,6 +211,9 @@ class PersistentAgentService : Service() {
                 System.currentTimeMillis() >= prefs.getLong("deadline",0L) ||
                 SystemClock.elapsedRealtime() >= prefs.getLong("elapsedDeadline",0L)) {
                 finish("সেশন শেষ"); return
+            }
+            if (inc.`fun`.joyride.skydive.SkydiveForeground.active != null) {
+                finish("ChatGPT লাইভ সেশন শুরু হয়েছে"); return
             }
             val ax = SkydiveWindows.instance
             val interactive = getSystemService(PowerManager::class.java)?.isInteractive == true
@@ -223,7 +237,7 @@ class PersistentAgentService : Service() {
                     update(if(result) "সংকেত মিলেছে: " + r.name else "নিরীক্ষণ চলছে: " + r.name)
                 }
             }
-            main.postDelayed(this, 1500L)
+            main.postDelayed(this, if (ax != null && interactive && !locked) 750L else 2500L)
         }
     }
     override fun onBind(intent: Intent?) = null
@@ -282,8 +296,8 @@ class PersistentAgentService : Service() {
         while (queue.isNotEmpty() && visited++ < 400) {
             val n = queue.removeFirst()
             if (n.isPassword || n.isEditable) continue
-            if (n.isVisibleToUser && (n.text?.toString()?.contains(needle,true) == true ||
-                n.contentDescription?.toString()?.contains(needle,true) == true)) return true
+            if (n.isVisibleToUser && (n.text?.toString()?.trim()?.equals(needle,true) == true ||
+                n.contentDescription?.toString()?.trim()?.equals(needle,true) == true)) return true
             for (i in 0 until minOf(n.childCount,40)) n.getChild(i)?.let(queue::addLast)
         }
         return false
