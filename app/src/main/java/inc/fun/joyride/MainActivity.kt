@@ -389,7 +389,7 @@ class MainActivity : ComponentActivity() {
         val resumeStart = pendingStart
         pendingStart = false
         show(Page.HOME)
-        if (resumeStart) startVoice()
+        if (resumeStart) startVoice(pendingTask)
     }
 
     private fun addWidget() {
@@ -428,11 +428,12 @@ class MainActivity : ComponentActivity() {
         val options = PopupMenu(this, anchor, Gravity.END, 0, R.style.InstantPopupMenu)
         val session = SkydiveForeground.active
         if (session != null) {
-            val current = session.muted ?: return
-            options.menu.add(if (current) R.string.unmute_microphone else R.string.mute_microphone).setOnMenuItemClickListener {
+            val current = session.muted
+            if (current != null) options.menu.add(if (current) R.string.unmute_microphone else R.string.mute_microphone).setOnMenuItemClickListener {
                 session.setMicrophoneMuted(!current)
                 true
             }
+            options.menu.add("Stop current session").setOnMenuItemClickListener { session.end(); true }
             options.setOnDismissListener { popup = null }
             popup = options
             return options.show()
@@ -443,6 +444,18 @@ class MainActivity : ComponentActivity() {
         }
         options.menu.add("JARVIS: সেভ করা টাস্ক").setOnMenuItemClickListener {
             chooseChatTask()
+            true
+        }
+        options.menu.add("JARVIS: ভয়েসে সেভ করা টাস্ক চালু") .setOnMenuItemClickListener {
+            speakChatShortcut()
+            true
+        }
+        options.menu.add("JARVIS: সর্বশেষ টাস্ক পুনরায় চালু").setOnMenuItemClickListener {
+            val last = setup.getString("lastChatTask", "").orEmpty()
+            if (last.isBlank()) Toast.makeText(this, "আগে একটি টাস্ক শুরু করুন", Toast.LENGTH_SHORT).show()
+            else AlertDialog.Builder(this).setTitle("পুনরায় শুরু")
+                .setMessage(last).setNegativeButton("বাতিল", null)
+                .setPositiveButton("শুরু") { _, _ -> startSavedChatTask(last) }.show()
             true
         }
         options.menu.add("JARVIS: নতুন টেক্সট টাস্ক").setOnMenuItemClickListener {
@@ -476,6 +489,7 @@ class MainActivity : ComponentActivity() {
             accessDenied = false
             awaitingLogin = false
             pendingTask = ""
+            setup.edit().remove("lastChatTask").apply()
             login.signOut()
             setup.edit().remove("finished").apply()
             message = ""
@@ -528,6 +542,17 @@ class MainActivity : ComponentActivity() {
         }.setNegativeButton("বাতিল",null).show()
     }
 
+    private fun speakChatShortcut() {
+        if (live || pendingStart || !login.signedIn) return
+        try {
+            startActivityForResult(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "bn-BD"), 1845)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "Speech Recognition unavailable", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun startSavedChatTask(task: String) {
         if (page != Page.HOME || accessDenied || signing || live || pendingStart || !login.signedIn) return
         startVoice(task)
@@ -551,7 +576,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestVoicePermissions() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+        if (pendingTask.isEmpty() && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE)
         else share()
     }
@@ -580,14 +605,29 @@ class MainActivity : ComponentActivity() {
 
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code, result, data)
+        if (code == 1845) {
+            if (result == RESULT_OK && !live && !pendingStart && login.signedIn) {
+                val heard = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
+                val name = taskMemory.all.keys.firstOrNull { it.equals(heard, ignoreCase = true) }
+                val task = name?.let { taskMemory.getString(it, "") }.orEmpty()
+                if (task.isNotBlank()) AlertDialog.Builder(this).setTitle(name ?: "টাস্ক")
+                    .setMessage(task).setNegativeButton("বাতিল", null)
+                    .setPositiveButton("শুরু") { _, _ -> startSavedChatTask(task) }.show()
+                else Toast.makeText(this, "সেভ করা নাম মেলেনি", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         if (code != SCREEN || !pendingStart) return
         pendingStart = false
         val task = pendingTask
         pendingTask = ""
         if (result == RESULT_OK && data != null && login.signedIn && !live) {
             if (!connected) message = getString(R.string.controls_timeout)
-            else startForegroundService(Intent(this, SkydiveForeground::class.java)
-                .putExtra("projection", data).putExtra("task", task))
+            else {
+                if (task.isNotBlank()) setup.edit().putString("lastChatTask", task).apply()
+                startForegroundService(Intent(this, SkydiveForeground::class.java)
+                    .putExtra("projection", data).putExtra("task", task))
+            }
         }
         refresh()
     }
