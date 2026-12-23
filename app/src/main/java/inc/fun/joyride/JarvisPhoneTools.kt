@@ -149,6 +149,9 @@ internal class JarvisPhoneTools(private val context: Context) {
                     .put("parameters",JSONObject().put("type","object").put("properties",JSONObject(props))
                         .put("required",JSONArray(required)).put("additionalProperties",false)))
             }
+            tool("game_taps","Tap 1 to 5 display points simultaneously; repeat a short sequence up to 12 times. Coordinates are 0–1000 fractions of the current screen; only use owner-provided or established positions.",
+                """{"points":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"}},"required":["x","y"],"additionalProperties":false}},"repeat":{"type":"integer","minimum":1,"maximum":12},"duration_ms":{"type":"integer","minimum":25,"maximum":250},"pause_ms":{"type":"integer","minimum":25,"maximum":500}}""",
+                """["points"]""")
             tool("run_shortcut","Execute an already saved owner-authored shortcut by its exact name; one command may run up to five steps",
                 """{"name":{"type":"string"}}""","""["name"]""")
             tool("device_status","Read battery percentage, charging state and internet connectivity")
