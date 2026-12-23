@@ -44,7 +44,15 @@ class SkydiveWindows : AccessibilityService() {
         disconnected()
         super.onDestroy()
     }
-    override fun onInterrupt() { SkydiveForeground.active?.end() }
+    override fun onInterrupt() {
+        // Android may interrupt accessibility feedback while the binding is still alive.
+        // Treat that as transient, cancel pending gestures, and refresh the window;
+        // never terminate live voice solely because of an accessibility interruption.
+        val active = SkydiveForeground.active ?: return
+        if (instance !== this) return
+        active.interruptInput()
+        runCatching { active.observe() }
+    }
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val active = SkydiveForeground.active ?: return
         if (event.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START) active.interruptInput()

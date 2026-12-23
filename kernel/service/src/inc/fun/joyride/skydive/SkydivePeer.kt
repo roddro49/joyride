@@ -60,6 +60,12 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
     @Volatile private var exchange: SkydiveSignaling? = null
     @Volatile private var closed = false
     @Volatile private var live = false
+    // WebRTC DISCONNECTED can be transient on mobile network handovers.
+    // FAILED/CLOSED and server session termination are still final.
+    private var disconnectPending = false
+    private val disconnectDeadline = Runnable {
+        if (!closed && disconnectPending) finish("Connection did not recover")
+    }
     private val calls = SkydiveCalls(owner, ::send, ::activate, { outcome ->
         when (outcome) {
             SkydiveCalls.Outcome.FINISHED -> finish(null)
@@ -95,8 +101,30 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
 
     private val events = object : PeerEvents() {
         override fun onConnectionChange(state: PeerConnectionState) {
-            if (state == PeerConnectionState.FAILED || state == PeerConnectionState.DISCONNECTED ||
-                state == PeerConnectionState.CLOSED) finish("Connection lost")
+            main.post {
+                if (closed) return@post
+                when (state) {
+                    PeerConnectionState.DISCONNECTED -> {
+                        disconnectPending = true
+                        main.removeCallbacks(disconnectDeadline)
+                        main.postDelayed(disconnectDeadline, 10_000L)
+                        MainActivity.update("Connection interrupted — attempting to recover…")
+                    }
+                    PeerConnectionState.CONNECTED -> {
+                        if (disconnectPending) {
+                            disconnectPending = false
+                            main.removeCallbacks(disconnectDeadline)
+                            MainActivity.update("")
+                        }
+                    }
+                    PeerConnectionState.FAILED, PeerConnectionState.CLOSED -> {
+                        disconnectPending = false
+                        main.removeCallbacks(disconnectDeadline)
+                        finish("Connection lost")
+                    }
+                    else -> Unit
+                }
+            }
         }
     }
     private val listener = object : DataChannel.Observer {
@@ -234,6 +262,8 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
 
     override fun close() {
         closed = true
+        disconnectPending = false
+        main.removeCallbacks(disconnectDeadline)
         live = false
         exchange?.close()
         calls.close()
