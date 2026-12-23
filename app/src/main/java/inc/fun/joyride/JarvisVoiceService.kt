@@ -43,7 +43,7 @@ class JarvisVoiceService : Service() {
     private val shortcuts by lazy { JarvisShortcuts(this) }
     private var gameTouch: JarvisGameTouch? = null
     @Volatile private var speed = JarvisSpeed.NORMAL
-    fun changeSpeed(next: JarvisSpeed) {
+    internal fun changeSpeed(next: JarvisSpeed) {
         speed = next
         status = "Speed: " + next.name + if (ready) " — Listening" else " — Connecting"
         if (ready) {
@@ -57,7 +57,7 @@ class JarvisVoiceService : Service() {
                         .put("silence_duration_ms",next.silenceMs))))))
         }
     }
-    fun runGameDemo(points: List<JarvisGameTouch.Point>): Boolean {
+    internal fun runGameDemo(points: List<JarvisGameTouch.Point>): Boolean {
         if (!running || recovery.state != ControlRecovery.State.CONNECTED) return false
         val ax = SkydiveWindows.instance ?: return false
         if (points.isEmpty() || points.size > 5 || ax.target() == null) return false
