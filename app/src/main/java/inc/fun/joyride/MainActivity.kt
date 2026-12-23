@@ -243,11 +243,13 @@ class MainActivity : ComponentActivity() {
                     else if (controlsEnabled) "Accessibility is enabled, but Android has not connected the service."
                     else "Joyride Controls are disabled."
                 } else message
+                val usageLimited = !live && status.contains("usage limit",ignoreCase = true)
                 val canRepair = !live && !connected && (controlsWait.deadline != 0L ||
                     status.contains("Controls", ignoreCase = true) ||
                     status.contains("Accessibility", ignoreCase = true))
                 view.show(live, pendingStart, status, if (offerWidget) ::addWidget else null,
-                    if (canRepair) ::openControlsRepair else null)
+                    if(usageLimited) {{ startActivity(Intent(this,JarvisWorkflowActivity::class.java)) }}
+                    else if (canRepair) ::openControlsRepair else null)
             }
         }
     }

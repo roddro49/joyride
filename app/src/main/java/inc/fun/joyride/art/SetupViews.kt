@@ -576,7 +576,11 @@ internal class HomeView(context: Context, start: () -> Unit, options: (View) -> 
             status.isFocusable = status.isClickable
             status.minimumHeight = if (status.isClickable) context.dp(48) else 0
             status.setTextColor(if (status.isClickable) 0xff67b3ff.toInt() else muted)
-            status.text = if (status.isClickable) message + "\nTap here to check Accessibility settings." else message
+            status.text = if (status.isClickable) {
+                message + if(message.contains("usage limit",ignoreCase=true))
+                    "\nOpen JARVIS Local Workflows (no Skydive session required)."
+                else "\nTap here to check Accessibility settings."
+            } else message
             status.visibility = if (message.isEmpty()) GONE else VISIBLE
         }
     }
